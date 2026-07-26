@@ -1,0 +1,35 @@
+{
+  "name": "nft-gift-sniper",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/app.ts",
+    "start": "node dist/app.js",
+    "build": "tsc -p .",
+    "db:generate": "drizzle-kit generate",
+    "db:migrate": "tsx src/db/migrate.ts",
+    "worker:collector": "tsx watch src/collector/listing-collector.ts",
+    "worker:buyer": "tsx watch src/buyer/purchase-worker.ts"
+  },
+  "dependencies": {
+    "@orbs-network/ton-access": "^2.3.3",
+    "@ton/core": "^0.62.0",
+    "@ton/crypto": "^3.3.0",
+    "@ton/ton": "^15.1.0",
+    "bullmq": "^5.12.0",
+    "dotenv": "^16.4.5",
+    "drizzle-orm": "^0.33.0",
+    "ioredis": "^5.4.1",
+    "node-telegram-bot-api": "^0.66.0",
+    "pino": "^9.3.2",
+    "postgres": "^3.4.4",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.1",
+    "@types/node-telegram-bot-api": "^0.64.7",
+    "drizzle-kit": "^0.24.0",
+    "tsx": "^4.16.5",
+    "typescript": "^5.5.4"
+  }
+}
