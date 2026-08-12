@@ -4,25 +4,24 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/app.ts",
+    "auth:login": "tsx src/auth/login.ts",
     "start": "node dist/app.js",
     "build": "tsc -p .",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
-    "worker:collector": "tsx watch src/collector/listing-collector.ts",
-    "worker:buyer": "tsx watch src/buyer/purchase-worker.ts"
+    "db:check": "tsx src/db/check.ts",
+    "worker:collector": "tsx watch src/collector/listing-collector.ts"
   },
   "dependencies": {
-    "@orbs-network/ton-access": "^2.3.3",
-    "@ton/core": "^0.62.0",
-    "@ton/crypto": "^3.3.0",
-    "@ton/ton": "^15.1.0",
     "bullmq": "^5.12.0",
     "dotenv": "^16.4.5",
     "drizzle-orm": "^0.33.0",
+    "input": "^1.0.1",
     "ioredis": "^5.4.1",
     "node-telegram-bot-api": "^0.66.0",
     "pino": "^9.3.2",
     "postgres": "^3.4.4",
+    "telegram": "^2.26.22",
     "zod": "^3.23.8"
   },
   "devDependencies": {
