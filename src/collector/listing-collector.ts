@@ -103,13 +103,13 @@ function getUnixDate(value: unknown): Date | null {
   return numberValue === null ? null : new Date(numberValue * 1000);
 }
 
-function readAttribute(raw: RawGift, key: string): { id: string | null; name: string | null } {
+function readAttribute(raw: RawGift, key: string): { id: string | null; name: string | null; rarityPermille: number | null } {
   const attributes = Array.isArray(raw.attributes) ? raw.attributes : [];
   const attribute = attributes.map(asRecord).find((item) => item?.className === key);
   const value = attribute ?? asRecord(raw[key]);
 
   if (!value) {
-    return { id: null, name: null };
+    return { id: null, name: null, rarityPermille: null };
   }
 
   const document = asRecord(value.document);
@@ -117,6 +117,7 @@ function readAttribute(raw: RawGift, key: string): { id: string | null; name: st
   return {
     id: getText(value.id) ?? getText(value.documentId) ?? getText(value.backdropId) ?? getText(document?.id),
     name: getText(value.name),
+    rarityPermille: getNumber(value.rarityPermille),
   };
 }
 
@@ -176,10 +177,13 @@ function normalizeListing(giftId: string, gift: unknown, seenAt: Date): NewListi
     title: getText(raw.title),
     modelId: model.id,
     modelName: model.name,
+    modelRarityPermille: model.rarityPermille,
     backdropId: backdrop.id,
     backdropName: backdrop.name,
+    backdropRarityPermille: backdrop.rarityPermille,
     patternId: pattern.id,
     patternName: pattern.name,
+    patternRarityPermille: pattern.rarityPermille,
     resalePriceStars,
     listedAt: getUnixDate(raw.date) ?? seenAt,
     updatedAt: seenAt,
@@ -199,10 +203,13 @@ async function upsertListing(listing: NewListing): Promise<void> {
         title: listing.title,
         modelId: listing.modelId,
         modelName: listing.modelName,
+        modelRarityPermille: listing.modelRarityPermille,
         backdropId: listing.backdropId,
         backdropName: listing.backdropName,
+        backdropRarityPermille: listing.backdropRarityPermille,
         patternId: listing.patternId,
         patternName: listing.patternName,
+        patternRarityPermille: listing.patternRarityPermille,
         resalePriceStars: listing.resalePriceStars,
         updatedAt: listing.updatedAt,
         lastSeenAt: listing.lastSeenAt,

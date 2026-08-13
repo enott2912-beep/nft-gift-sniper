@@ -18,6 +18,7 @@ const EnvSchema = z.object({
 
   POLL_INTERVAL_MS: z.coerce.number().int().positive().default(1500),
   DEDUP_TTL_SECONDS: z.coerce.number().int().positive().default(3600),
+  RESALE_COMMISSION_PERMILLE: z.coerce.number().int().min(0).max(1000).optional(),
 });
 
 const parsed = EnvSchema.safeParse(process.env);
