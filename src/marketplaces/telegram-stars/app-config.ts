@@ -4,7 +4,7 @@ import { env } from "../../config/env.js";
 
 const logger = pino({ name: "app-config" });
 
-const DEFAULT_COMMISSION_PERMILLE = 50;
+const DEFAULT_COMMISSION_PERMILLE = 800;
 
 let cachedCommissionPermille: number | null = null;
 
@@ -29,8 +29,8 @@ export async function getResaleCommissionPermille(
       if (permille !== null) {
         cachedCommissionPermille = permille;
         logger.info(
-          { permille, percent: (permille / 10).toFixed(1) },
-          "Resale commission from Telegram app config",
+          { permille, sellerSharePercent: (permille / 10).toFixed(1), feePercent: ((1000 - permille) / 10).toFixed(1) },
+          "Resale commission from Telegram app config (seller share permille)",
         );
         return permille;
       }
@@ -51,7 +51,7 @@ export async function getResaleCommissionPermille(
 
 export function getCommissionRate(): number {
   const permille = cachedCommissionPermille ?? DEFAULT_COMMISSION_PERMILLE;
-  return permille / 1000;
+  return 1 - permille / 1000;
 }
 
 function extractJsonNumber(

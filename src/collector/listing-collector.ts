@@ -308,7 +308,7 @@ async function main(): Promise<void> {
   await client.connect();
 
   const permille = await getResaleCommissionPermille(client);
-  const commissionRate = permille / 1000;
+  const commissionRate = 1 - permille / 1000;
 
   process.on("SIGINT", async () => {
     logger.info("Stopping collector");

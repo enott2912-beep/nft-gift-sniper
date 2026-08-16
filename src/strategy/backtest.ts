@@ -10,9 +10,9 @@ async function main() {
   const permille = await getResaleCommissionPermille(client);
   await client.disconnect();
 
-  const commissionRate = permille / 1000;
+  const commissionRate = 1 - permille / 1000;
   console.log(`\n━━━ Strategy Backtest ━━━`);
-  console.log(`Commission: ${permille}‰ (${(permille / 10).toFixed(1)}%)\n`);
+  console.log(`Commission: ${permille}‰ seller share (${((1000 - permille) / 10).toFixed(1)}% Telegram fee)\n`);
 
   const allListings = await db.select().from(listings);
   console.log(`Total listings: ${allListings.length}\n`);
@@ -36,7 +36,7 @@ async function main() {
       console.log(`   Attrs: model=${listing.modelName ?? "—"} backdrop=${listing.backdropName ?? "—"} pattern=${listing.patternName ?? "—"}`);
       console.log(`   ┌─ listingPrice:         ${a.listingPrice} ⭐`);
       console.log(`   ├─ floorPrice:           ${a.floorPrice} ⭐`);
-      console.log(`   ├─ netFloorPrice:        ${a.netFloorPrice} ⭐  (after ${permille}‰ commission)`);
+      console.log(`   ├─ netFloorPrice:        ${a.netFloorPrice} ⭐  (after ${(1000 - permille) / 10}% Telegram fee)`);
       console.log(`   ├─ fairValue:            ${a.fairValueStars} ⭐`);
       console.log(`   ├─ discountFromFloor:    ${a.discountFromFloorPercent.toFixed(2)}%`);
       console.log(`   ├─ expectedProfit:       ${a.expectedProfit.toFixed(0)} ⭐`);

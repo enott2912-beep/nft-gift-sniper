@@ -1,4 +1,4 @@
-import { and, eq, gt, min, sql } from "drizzle-orm";
+import { and, eq, gt, min, ne, sql } from "drizzle-orm";
 import { db } from "../db/client.js";
 import { env } from "../config/env.js";
 import { listings } from "../db/schema/index.js";
@@ -8,6 +8,7 @@ export type FloorPriceFilter = {
   modelName?: string | null;
   backdropName?: string | null;
   patternName?: string | null;
+  excludeSlug?: string;
 };
 
 export type FloorPriceResult = {
@@ -30,6 +31,7 @@ export async function getFloorPrice(
   if (filter.modelName) conditions.push(eq(listings.modelName, filter.modelName));
   if (filter.backdropName) conditions.push(eq(listings.backdropName, filter.backdropName));
   if (filter.patternName) conditions.push(eq(listings.patternName, filter.patternName));
+  if (filter.excludeSlug) conditions.push(ne(listings.slug, filter.excludeSlug));
 
   const [result] = await db
     .select({

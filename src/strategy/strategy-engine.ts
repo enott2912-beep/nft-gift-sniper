@@ -23,7 +23,7 @@ export async function evaluateListing(
   if (matchingRules.length === 0) return null;
 
   const floorResult = await getFloorPrice(
-    { giftId: listing.giftId },
+    { giftId: listing.giftId, excludeSlug: listing.slug },
     commissionRate,
   );
   if (floorResult.floorPrice === null || floorResult.netFloorPrice === null) {
