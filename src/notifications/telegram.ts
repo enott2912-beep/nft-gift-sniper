@@ -6,6 +6,10 @@ const logger = pino({ name: "notifications" });
 
 let bot: TelegramBot | null = null;
 
+export function giftUrl(slug: string): string {
+  return `https://t.me/nft/${slug}`;
+}
+
 function getBot(): TelegramBot | null {
   if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) {
     return null;

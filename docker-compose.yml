@@ -27,6 +27,32 @@ services:
       timeout: 5s
       retries: 10
 
+  migrate:
+    build: .
+    command: ["node", "dist/db/migrate.js"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://sniper:sniper@postgres:5432/nft_sniper
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  app:
+    build: .
+    command: ["npm", "start"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://sniper:sniper@postgres:5432/nft_sniper
+      REDIS_URL: redis://redis:6379
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
 volumes:
   pgdata:
   redisdata:

@@ -2,18 +2,24 @@
   "name": "nft-gift-sniper",
   "version": "0.1.0",
   "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
   "scripts": {
     "dev": "tsx watch src/app.ts",
     "auth:login": "tsx src/auth/login.ts",
     "start": "node dist/app.js",
-    "build": "tsc -p .",
+    "clean": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\"",
+    "build": "npm run clean && tsc -p .",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:check": "tsx src/db/check.ts",
-    "worker:collector": "tsx watch src/collector/listing-collector.ts",
+    "worker:collector": "tsx watch src/collector/listing-collector-cli.ts",
+    "worker:collector:prod": "node dist/collector/listing-collector-cli.js",
     "worker:buyer": "tsx src/app.ts",
     "strategy:backtest": "tsx src/strategy/backtest.ts",
-    "test:enqueue": "tsx src/scripts/test-enqueue.ts"
+    "test:enqueue": "tsx src/scripts/test-enqueue.ts",
+    "notify:test": "tsx src/scripts/test-notification.ts"
   },
   "dependencies": {
     "bullmq": "^5.12.0",

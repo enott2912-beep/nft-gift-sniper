@@ -14,7 +14,7 @@ import {
   toNumber,
   type ResaleGift,
 } from "../marketplaces/telegram-stars/resale-scan.js";
-import { sendNotification } from "../notifications/telegram.js";
+import { sendNotification, giftUrl } from "../notifications/telegram.js";
 import {
   assertCanPurchase,
   recordSpend,
@@ -140,7 +140,7 @@ export async function purchaseResaleGift(
   }
 
   await sendNotification(
-    `Purchase submitted: ${slug} for ${expectedPriceStars} stars`,
+    `Purchase submitted: ${slug} for ${expectedPriceStars} stars\n🔗 View gift: ${giftUrl(slug)}`,
   );
 
   const result = await sendStarsForm(client, form.formId, form.invoice);

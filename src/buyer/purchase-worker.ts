@@ -4,20 +4,18 @@ import pino from "pino";
 import { env } from "../config/env.js";
 import { redis } from "../redis/client.js";
 import type { PurchaseJobData } from "../redis/queues.js";
-import { createTelegramClient } from "../marketplaces/telegram-stars/client.js";
 import { purchaseResaleGift } from "./stars-buyer.js";
 import { withPurchaseLock, RiskRejectionError } from "../risk/risk-manager.js";
-import { sendNotification } from "../notifications/telegram.js";
+import { sendNotification, giftUrl } from "../notifications/telegram.js";
 
 const logger = pino({ name: "purchase-worker" });
 
-export async function createPurchaseWorker(): Promise<Worker<PurchaseJobData>> {
+export async function createPurchaseWorker(
+  client: TelegramClient,
+): Promise<Worker<PurchaseJobData>> {
   if (!env.BUYER_ENABLED) {
     throw new Error("Buyer disabled (BUYER_ENABLED=false)");
   }
-
-  const client: TelegramClient = createTelegramClient();
-  await client.connect();
 
   const worker = new Worker<PurchaseJobData>(
     env.BUYER_QUEUE_NAME,
@@ -29,7 +27,7 @@ export async function createPurchaseWorker(): Promise<Worker<PurchaseJobData>> {
       });
 
       await sendNotification(
-        `Purchase completed: ${slug} for ${expectedPriceStars} stars`,
+        `Purchase completed: ${slug} for ${expectedPriceStars} stars\n🔗 View gift: ${giftUrl(slug)}`,
       );
     },
     {
@@ -54,16 +52,12 @@ export async function createPurchaseWorker(): Promise<Worker<PurchaseJobData>> {
           : String(error);
     logger.warn({ slug: job?.data.slug, reason }, "Purchase job failed");
     void sendNotification(
-      `Purchase skipped: ${job?.data.slug} — ${reason}`,
+      `Purchase skipped: ${job?.data.slug} — ${reason}\n🔗 View gift: ${giftUrl(job?.data.slug ?? "")}`,
     );
   });
 
   worker.on("error", (error) => {
     logger.error({ err: error }, "Purchase worker error");
-  });
-
-  worker.on("closed", () => {
-    void client.disconnect();
   });
 
   return worker;

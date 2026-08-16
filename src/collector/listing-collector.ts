@@ -1,16 +1,15 @@
 import { and, eq, notInArray } from "drizzle-orm";
 import pino from "pino";
 import { env } from "../config/env.js";
-import { closeDb, db } from "../db/client.js";
+import { db } from "../db/client.js";
 import { listings, type NewListing } from "../db/schema/index.js";
 import type { TelegramClient } from "telegram";
-import { fetchResaleStarGifts, fetchCatalogStarGifts, createTelegramClient } from "../marketplaces/telegram-stars/client.js";
+import { fetchResaleStarGifts, fetchCatalogStarGifts } from "../marketplaces/telegram-stars/client.js";
 import { getResaleCommissionPermille } from "../marketplaces/telegram-stars/app-config.js";
 import { evaluateListing } from "../strategy/index.js";
 import { claimListing } from "../redis/dedup.js";
 import { enqueuePurchase } from "../redis/queues.js";
-import { closeRedis } from "../redis/client.js";
-import { sendNotification } from "../notifications/telegram.js";
+import { sendNotification, giftUrl } from "../notifications/telegram.js";
 
 const logger = pino({ name: "listing-collector" });
 const defaultMonitoredGiftIds = [
@@ -308,37 +307,29 @@ async function evaluateNewListing(
       "Purchase enqueued",
     );
     await sendNotification(
-      `Profitable gift: ${slug} @ ${a.listingPrice} stars, discount ${a.discountFromFloorPercent.toFixed(1)}%, profit ${a.expectedProfit.toFixed(0)} stars. ${jobId ? `Purchase queued (${jobId})` : "Purchase skipped (buyer disabled)"}`,
+      `Profitable gift: ${slug} @ ${a.listingPrice} stars, discount ${a.discountFromFloorPercent.toFixed(1)}%, profit ${a.expectedProfit.toFixed(0)} stars. ${jobId ? `Purchase queued (${jobId})` : "Purchase skipped (buyer disabled)"}\n🔗 View gift: ${giftUrl(slug)}`,
     );
   }
 }
 
 
-async function main(): Promise<void> {
-  logger.info("Starting read-only Telegram Stars collector");
-
-  const client = createTelegramClient();
-  await client.connect();
-
+export async function createCollectorSession(client: TelegramClient): Promise<number> {
   const permille = await getResaleCommissionPermille(client);
-  const commissionRate = 1 - permille / 1000;
-
-  process.on("SIGINT", async () => {
-    logger.info("Stopping collector");
-    await client.disconnect();
-    await closeRedis();
-    await closeDb();
-    process.exit(0);
-  });
-
-  try {
-    while (true) {
-      await collectOnce(client, commissionRate);
-      await new Promise((resolve) => setTimeout(resolve, env.POLL_INTERVAL_MS));
-    }
-  } finally {
-    await client.disconnect();
-  }
+  return 1 - permille / 1000;
 }
 
-await main();
+export async function runCollectorLoop(
+  client: TelegramClient,
+  commissionRate: number,
+): Promise<void> {
+  logger.info("Starting collector sweep loop");
+
+  while (true) {
+    try {
+      await collectOnce(client, commissionRate);
+    } catch (error) {
+      logger.error({ err: error }, "Collector sweep failed, will retry");
+    }
+    await new Promise((resolve) => setTimeout(resolve, env.POLL_INTERVAL_MS));
+  }
+}

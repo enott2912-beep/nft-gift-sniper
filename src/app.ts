@@ -4,26 +4,43 @@ import { closeRedis } from "./redis/client.js";
 import { closeQueue } from "./redis/queues.js";
 import { createPurchaseWorker } from "./buyer/purchase-worker.js";
 import { closeDb } from "./db/client.js";
+import { createTelegramClient } from "./marketplaces/telegram-stars/client.js";
+import {
+  createCollectorSession,
+  runCollectorLoop,
+} from "./collector/listing-collector.js";
 
 const logger = pino({ name: "app" });
 
 async function main(): Promise<void> {
-  if (!env.BUYER_ENABLED) {
-    logger.info(
-      "NFT Gift Sniper is configured for Telegram Stars read-only monitoring (BUYER_ENABLED=false)",
-    );
-    return;
-  }
+  const client = createTelegramClient();
+  await client.connect();
+  logger.info("MTProto client connected");
 
-  logger.info(
-    "Starting NFT Gift Sniper purchase worker (BUYER_ENABLED=true)",
+  const commissionRate = await createCollectorSession(client);
+
+  const collectorLoop = runCollectorLoop(client, commissionRate).catch(
+    (error) => {
+      logger.error({ err: error }, "Collector loop terminated");
+    },
   );
 
-  const worker = await createPurchaseWorker();
+  if (env.BUYER_ENABLED) {
+    const worker = await createPurchaseWorker(client);
+    logger.info("Purchase worker started");
+
+    worker.on("closed", () => {
+      logger.warn("Purchase worker closed");
+    });
+  } else {
+    logger.info(
+      "Purchase worker disabled (BUYER_ENABLED=false) — running read-only monitoring",
+    );
+  }
 
   const shutdown = async () => {
     logger.info("Stopping app");
-    await worker.close();
+    await client.disconnect();
     await closeQueue();
     await closeRedis();
     await closeDb();
@@ -33,7 +50,7 @@ async function main(): Promise<void> {
   process.on("SIGINT", shutdown);
   process.on("SIGTERM", shutdown);
 
-  await new Promise<void>(() => {});
+  await collectorLoop;
 }
 
 await main();
