@@ -7,6 +7,13 @@ import { and, eq } from "drizzle-orm";
 import { listings, purchases, type Purchase } from "../db/schema/index.js";
 import { buildResaleInvoice } from "../marketplaces/telegram-stars/tl.js";
 import { fetchResaleStarGifts } from "../marketplaces/telegram-stars/client.js";
+import {
+  asRecord,
+  findResaleGiftBySlug,
+  getResalePriceStars,
+  toNumber,
+  type ResaleGift,
+} from "../marketplaces/telegram-stars/resale-scan.js";
 import { sendNotification } from "../notifications/telegram.js";
 import {
   assertCanPurchase,
@@ -21,24 +28,6 @@ export type PaymentFormInfo = {
   invoice: Api.TypeInputInvoice;
   totalStars: number;
 };
-
-function toNumber(value: unknown): number | null {
-  if (typeof value === "number" && Number.isFinite(value)) return value;
-  if (typeof value === "bigint") return Number(value);
-  if (typeof value === "string") {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : null;
-  }
-  if (value && typeof value === "object" && "toString" in value) {
-    const parsed = Number(String(value));
-    return Number.isFinite(parsed) ? parsed : null;
-  }
-  return null;
-}
-
-function asRecord(value: unknown): Record<string, unknown> | undefined {
-  return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : undefined;
-}
 
 export function extractInvoiceTotalStars(invoice: unknown): number {
   const record = asRecord(invoice);
@@ -90,29 +79,6 @@ export async function sendStarsForm(
   return client.invoke(
     new Api.payments.SendStarsForm({ formId, invoice }) as never,
   );
-}
-
-type ResaleGift = Record<string, unknown>;
-
-function findResaleGiftBySlug(
-  gifts: unknown[],
-  slug: string,
-): ResaleGift | undefined {
-  return gifts
-    .map(asRecord)
-    .find((gift) => gift?.slug === slug);
-}
-
-function getResalePriceStars(gift: ResaleGift): number | null {
-  const direct = toNumber(gift.resellStars ?? gift.resaleStars ?? gift.stars);
-  if (direct !== null) return direct;
-
-  const resellAmount = Array.isArray(gift.resellAmount) ? gift.resellAmount : [];
-  for (const amount of resellAmount) {
-    const parsed = toNumber(asRecord(amount)?.amount);
-    if (parsed !== null) return parsed;
-  }
-  return null;
 }
 
 async function recheckListing(

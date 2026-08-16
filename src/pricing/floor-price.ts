@@ -1,5 +1,6 @@
-import { and, eq, min, sql } from "drizzle-orm";
+import { and, eq, gt, min, sql } from "drizzle-orm";
 import { db } from "../db/client.js";
+import { env } from "../config/env.js";
 import { listings } from "../db/schema/index.js";
 
 export type FloorPriceFilter = {
@@ -13,6 +14,8 @@ export type FloorPriceResult = {
   floorPrice: number | null;
   netFloorPrice: number | null;
   activeCount: number;
+  floorListingSlug: string | null;
+  floorListingLastSeenAt: Date | null;
 };
 
 export async function getFloorPrice(
@@ -22,6 +25,7 @@ export async function getFloorPrice(
   const conditions = [
     eq(listings.giftId, filter.giftId),
     eq(listings.status, "active"),
+    gt(listings.lastSeenAt, new Date(Date.now() - env.MAX_FLOOR_AGE_MS)),
   ];
   if (filter.modelName) conditions.push(eq(listings.modelName, filter.modelName));
   if (filter.backdropName) conditions.push(eq(listings.backdropName, filter.backdropName));
@@ -36,10 +40,31 @@ export async function getFloorPrice(
     .where(and(...conditions));
 
   const floorPrice = result?.minPrice ?? null;
+
+  let floorListingSlug: string | null = null;
+  let floorListingLastSeenAt: Date | null = null;
+  if (floorPrice !== null) {
+    const [floorListing] = await db
+      .select({ slug: listings.slug, lastSeenAt: listings.lastSeenAt })
+      .from(listings)
+      .where(
+        and(
+          ...conditions,
+          eq(listings.resalePriceStars, floorPrice),
+        ),
+      )
+      .orderBy(listings.slug)
+      .limit(1);
+    floorListingSlug = floorListing?.slug ?? null;
+    floorListingLastSeenAt = floorListing?.lastSeenAt ?? null;
+  }
+
   return {
     floorPrice,
     netFloorPrice:
       floorPrice !== null ? Math.floor(floorPrice * (1 - commissionRate)) : null,
     activeCount: result?.count ?? 0,
+    floorListingSlug,
+    floorListingLastSeenAt,
   };
 }

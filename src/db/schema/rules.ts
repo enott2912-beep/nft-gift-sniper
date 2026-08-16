@@ -2,7 +2,7 @@ import { bigint, boolean, pgTable, real, serial, text, timestamp } from "drizzle
 
 export const rules = pgTable("rules", {
   id: serial("id").primaryKey(),
-  giftId: text("gift_id").notNull(),
+  giftId: text("gift_id"),
   modelName: text("model_name"),
   backdropName: text("backdrop_name"),
   patternName: text("pattern_name"),

@@ -51,6 +51,7 @@ async function getLimitedGiftIds(client: TelegramClient): Promise<string[]> {
 }
 
 async function collectOnce(client: TelegramClient, commissionRate: number): Promise<void> {
+  const startedAt = Date.now();
   const giftIds = await getLimitedGiftIds(client);
   logger.info({ totalGiftTypes: giftIds.length }, "Starting marketplace sweep across all active limited gift types");
 
@@ -58,6 +59,11 @@ async function collectOnce(client: TelegramClient, commissionRate: number): Prom
     await collectGiftListings(client, giftId, commissionRate);
     await new Promise((resolve) => setTimeout(resolve, 1500));
   }
+
+  logger.info(
+    { durationMs: Date.now() - startedAt, totalGiftTypes: giftIds.length },
+    "Marketplace sweep completed",
+  );
 }
 const pageLimit = 50;
 
@@ -256,7 +262,9 @@ async function collectGiftListings(client: TelegramClient, giftId: string, commi
 
       offset = page.nextOffset;
     } while (offset.length > 0);
-
+  } catch (error) {
+    logger.error({ giftId, err: error }, "Failed to fetch resale star gifts for giftId");
+  } finally {
     if (seenSlugs.size > 0) {
       await db
         .update(listings)
@@ -265,8 +273,6 @@ async function collectGiftListings(client: TelegramClient, giftId: string, commi
     } else {
       await db.update(listings).set({ status: "inactive", updatedAt: seenAt }).where(eq(listings.giftId, giftId));
     }
-  } catch (error) {
-    logger.error({ giftId, err: error }, "Failed to fetch resale star gifts for giftId");
   }
 }
 
@@ -284,7 +290,7 @@ async function evaluateNewListing(
     return;
   }
 
-  const decision = await evaluateListing(listing, commissionRate);
+  const decision = await evaluateListing(listing, commissionRate, client);
 
   if (decision?.action === "BUY") {
     const a = decision.analysis;

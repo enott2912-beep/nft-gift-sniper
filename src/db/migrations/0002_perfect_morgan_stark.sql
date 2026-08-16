@@ -1,0 +1,1 @@
+ALTER TABLE "rules" ALTER COLUMN "gift_id" DROP NOT NULL;

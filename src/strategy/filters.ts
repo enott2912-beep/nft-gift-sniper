@@ -11,7 +11,7 @@ export async function findMatchingRules(listing: Listing): Promise<Rule[]> {
 
   return allEnabled
     .filter((rule) => {
-      if (rule.giftId !== listing.giftId) return false;
+      if (rule.giftId && rule.giftId !== listing.giftId) return false;
       if (rule.modelName && rule.modelName !== listing.modelName) return false;
       if (rule.backdropName && rule.backdropName !== listing.backdropName) return false;
       if (rule.patternName && rule.patternName !== listing.patternName) return false;

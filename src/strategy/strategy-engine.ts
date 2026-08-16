@@ -1,9 +1,11 @@
 import pino from "pino";
 import { eq } from "drizzle-orm";
+import type { TelegramClient } from "telegram";
 import { db } from "../db/client.js";
 import { listings, purchases, type Listing } from "../db/schema/index.js";
 import { getFloorPrice } from "../pricing/floor-price.js";
 import { computeFairValue } from "../pricing/fair-value.js";
+import { recheckFloorListing } from "../marketplaces/telegram-stars/resale-scan.js";
 import { findMatchingRules } from "./filters.js";
 import {
   evaluatePriceStrategy,
@@ -15,6 +17,7 @@ const logger = pino({ name: "strategy-engine" });
 export async function evaluateListing(
   listing: Listing,
   commissionRate: number,
+  client?: TelegramClient,
 ): Promise<StrategyDecision | null> {
   const matchingRules = await findMatchingRules(listing);
   if (matchingRules.length === 0) return null;
@@ -26,6 +29,24 @@ export async function evaluateListing(
   if (floorResult.floorPrice === null || floorResult.netFloorPrice === null) {
     logger.warn({ slug: listing.slug }, "No floor price available");
     return null;
+  }
+
+  let floorCheckedAt: string | null = null;
+  if (client && floorResult.floorListingSlug) {
+    const recheck = await recheckFloorListing(
+      client,
+      listing.giftId,
+      floorResult.floorListingSlug,
+      floorResult.floorPrice,
+    );
+    floorCheckedAt = new Date().toISOString();
+    if (!recheck.ok) {
+      logger.warn(
+        { slug: listing.slug, floorSlug: floorResult.floorListingSlug, reason: recheck.reason },
+        "Floor re-check failed, treating floor as stale and skipping decision",
+      );
+      return null;
+    }
   }
 
   const fairValue = await computeFairValue(listing, commissionRate);
@@ -53,15 +74,28 @@ export async function evaluateListing(
   }
 
   if (bestDecision?.action === "BUY") {
-    await recordWouldBuy(listing, bestDecision);
+    await recordWouldBuy(listing, bestDecision, {
+      floorCheckedAt,
+      floorListingSlug: floorResult.floorListingSlug,
+      floorListingLastSeenAt: floorResult.floorListingLastSeenAt,
+      floorActiveCount: floorResult.activeCount,
+    });
   }
 
   return bestDecision;
 }
 
+type FloorAuditInfo = {
+  floorCheckedAt: string | null;
+  floorListingSlug: string | null;
+  floorListingLastSeenAt: Date | null;
+  floorActiveCount: number;
+};
+
 async function recordWouldBuy(
   listing: Listing,
   decision: StrategyDecision,
+  floor: FloorAuditInfo,
 ): Promise<void> {
   const now = new Date();
 
@@ -78,6 +112,10 @@ async function recordWouldBuy(
     rawPayload: {
       analysis: decision.analysis,
       ruleId: decision.matchedRule?.id,
+      floorCheckedAt: floor.floorCheckedAt,
+      floorListingSlug: floor.floorListingSlug,
+      floorListingLastSeenAt: floor.floorListingLastSeenAt?.toISOString() ?? null,
+      floorActiveCount: floor.floorActiveCount,
     },
   });
 
@@ -91,6 +129,8 @@ async function recordWouldBuy(
       discountPct: +decision.analysis.discountFromFloorPercent.toFixed(1),
       profitStars: +decision.analysis.expectedProfit.toFixed(0),
       marginPct: +decision.analysis.expectedMarginPercent.toFixed(1),
+      floorCheckedAt: floor.floorCheckedAt,
+      floorListingSlug: floor.floorListingSlug,
     },
     "WOULD BUY",
   );
