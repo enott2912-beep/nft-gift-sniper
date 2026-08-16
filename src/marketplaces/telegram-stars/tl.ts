@@ -364,6 +364,35 @@ registerTlObject(0xf08d516b, "StarGiftAttributeRarityRare", () => ({ className: 
 registerTlObject(0x78fbf3a8, "StarGiftAttributeRarityEpic", () => ({ className: "StarGiftAttributeRarityEpic" }));
 registerTlObject(0xcef7e7a8, "StarGiftAttributeRarityLegendary", () => ({ className: "StarGiftAttributeRarityLegendary" }));
 
+export class InputInvoiceStarGiftResale {
+  readonly CONSTRUCTOR_ID = 0xc39f5324;
+  readonly classType = "constructor";
+  readonly className = "InputInvoiceStarGiftResale";
+
+  constructor(
+    private readonly args: {
+      slug: string;
+      toId: { getBytes(): Buffer };
+    },
+  ) {}
+
+  getBytes(): Buffer {
+    return Buffer.concat([
+      uint32(this.CONSTRUCTOR_ID),
+      int32(0),
+      tgString(this.args.slug),
+      this.args.toId.getBytes(),
+    ]);
+  }
+}
+
+export function buildResaleInvoice(
+  slug: string,
+  toId: { getBytes(): Buffer },
+): InputInvoiceStarGiftResale {
+  return new InputInvoiceStarGiftResale({ slug, toId });
+}
+
 export class GetResaleStarGiftsRequest {
   readonly CONSTRUCTOR_ID = 0x7a5fa236;
   readonly SUBCLASS_OF_ID = 0x4efa0e38;

@@ -5,8 +5,11 @@ import { closeDb, db } from "../db/client.js";
 import { listings, type NewListing } from "../db/schema/index.js";
 import type { TelegramClient } from "telegram";
 import { fetchResaleStarGifts, fetchCatalogStarGifts, createTelegramClient } from "../marketplaces/telegram-stars/client.js";
+import { getResaleCommissionPermille } from "../marketplaces/telegram-stars/app-config.js";
+import { evaluateListing } from "../strategy/index.js";
 import { claimListing } from "../redis/dedup.js";
 import { closeRedis } from "../redis/client.js";
+import { sendNotification } from "../notifications/telegram.js";
 
 const logger = pino({ name: "listing-collector" });
 const defaultMonitoredGiftIds = [
@@ -47,12 +50,12 @@ async function getLimitedGiftIds(client: TelegramClient): Promise<string[]> {
   return defaultMonitoredGiftIds;
 }
 
-async function collectOnce(client: TelegramClient): Promise<void> {
+async function collectOnce(client: TelegramClient, commissionRate: number): Promise<void> {
   const giftIds = await getLimitedGiftIds(client);
   logger.info({ totalGiftTypes: giftIds.length }, "Starting marketplace sweep across all active limited gift types");
 
   for (const giftId of giftIds) {
-    await collectGiftListings(client, giftId);
+    await collectGiftListings(client, giftId, commissionRate);
     await new Promise((resolve) => setTimeout(resolve, 1500));
   }
 }
@@ -219,7 +222,7 @@ async function upsertListing(listing: NewListing): Promise<void> {
     });
 }
 
-async function collectGiftListings(client: TelegramClient, giftId: string): Promise<void> {
+async function collectGiftListings(client: TelegramClient, giftId: string, commissionRate: number): Promise<void> {
   const seenAt = new Date();
   const seenSlugs = new Set<string>();
   let offset = "";
@@ -247,6 +250,7 @@ async function collectGiftListings(client: TelegramClient, giftId: string): Prom
             },
             "Observed resale listing",
           );
+          await evaluateNewListing(client, listing.slug, commissionRate);
         }
       }
 
@@ -266,12 +270,39 @@ async function collectGiftListings(client: TelegramClient, giftId: string): Prom
   }
 }
 
+async function evaluateNewListing(
+  client: TelegramClient,
+  slug: string,
+  commissionRate: number,
+): Promise<void> {
+  const [listing] = await db
+    .select()
+    .from(listings)
+    .where(eq(listings.slug, slug));
+
+  if (!listing) {
+    return;
+  }
+
+  const decision = await evaluateListing(listing, commissionRate);
+
+  if (decision?.action === "BUY") {
+    const a = decision.analysis;
+    await sendNotification(
+      `Profitable gift: ${slug} @ ${a.listingPrice} stars, discount ${a.discountFromFloorPercent.toFixed(1)}%, profit ${a.expectedProfit.toFixed(0)} stars`,
+    );
+  }
+}
+
 
 async function main(): Promise<void> {
   logger.info("Starting read-only Telegram Stars collector");
 
   const client = createTelegramClient();
   await client.connect();
+
+  const permille = await getResaleCommissionPermille(client);
+  const commissionRate = permille / 1000;
 
   process.on("SIGINT", async () => {
     logger.info("Stopping collector");
@@ -283,7 +314,7 @@ async function main(): Promise<void> {
 
   try {
     while (true) {
-      await collectOnce(client);
+      await collectOnce(client, commissionRate);
       await new Promise((resolve) => setTimeout(resolve, env.POLL_INTERVAL_MS));
     }
   } finally {
