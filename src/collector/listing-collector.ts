@@ -8,6 +8,7 @@ import { fetchResaleStarGifts, fetchCatalogStarGifts, createTelegramClient } fro
 import { getResaleCommissionPermille } from "../marketplaces/telegram-stars/app-config.js";
 import { evaluateListing } from "../strategy/index.js";
 import { claimListing } from "../redis/dedup.js";
+import { enqueuePurchase } from "../redis/queues.js";
 import { closeRedis } from "../redis/client.js";
 import { sendNotification } from "../notifications/telegram.js";
 
@@ -294,8 +295,20 @@ async function evaluateNewListing(
 
   if (decision?.action === "BUY") {
     const a = decision.analysis;
+    const jobId = await enqueuePurchase(listing.slug, listing.resalePriceStars);
+    logger.info(
+      {
+        slug: listing.slug,
+        priceStars: listing.resalePriceStars,
+        jobId,
+        discountPct: +a.discountFromFloorPercent.toFixed(1),
+        expectedProfit: +a.expectedProfit.toFixed(0),
+        marginPct: +a.expectedMarginPercent.toFixed(1),
+      },
+      "Purchase enqueued",
+    );
     await sendNotification(
-      `Profitable gift: ${slug} @ ${a.listingPrice} stars, discount ${a.discountFromFloorPercent.toFixed(1)}%, profit ${a.expectedProfit.toFixed(0)} stars`,
+      `Profitable gift: ${slug} @ ${a.listingPrice} stars, discount ${a.discountFromFloorPercent.toFixed(1)}%, profit ${a.expectedProfit.toFixed(0)} stars. ${jobId ? `Purchase queued (${jobId})` : "Purchase skipped (buyer disabled)"}`,
     );
   }
 }

@@ -25,8 +25,8 @@ const EnvSchema = z.object({
   BUYER_ENABLED: z.preprocess(booleanFromEnv, z.boolean()).default(false),
   BUYER_QUEUE_NAME: z.string().optional().default("buyer-purchases"),
 
-  MAX_STARS_PER_PURCHASE: z.coerce.number().int().positive().default(100),
-  MAX_STARS_PER_DAY: z.coerce.number().int().positive().default(500),
+  MAX_STARS_PER_PURCHASE: z.coerce.number().int().positive().optional(),
+  MAX_STARS_PER_DAY: z.coerce.number().int().positive().optional(),
   MAX_PURCHASES_PER_HOUR: z.coerce.number().int().positive().default(10),
 
   POLL_INTERVAL_MS: z.coerce.number().int().positive().default(1500),

@@ -25,7 +25,7 @@ function hourKey(date = new Date()): string {
 }
 
 export async function assertWithinPerPurchaseLimit(priceStars: number): Promise<void> {
-  if (priceStars > env.MAX_STARS_PER_PURCHASE) {
+  if (env.MAX_STARS_PER_PURCHASE !== undefined && priceStars > env.MAX_STARS_PER_PURCHASE) {
     throw new RiskRejectionError(
       `Price ${priceStars} stars exceeds MAX_STARS_PER_PURCHASE (${env.MAX_STARS_PER_PURCHASE})`,
     );
@@ -33,6 +33,7 @@ export async function assertWithinPerPurchaseLimit(priceStars: number): Promise<
 }
 
 export async function assertWithinPerDayLimit(priceStars: number): Promise<void> {
+  if (env.MAX_STARS_PER_DAY === undefined) return;
   const current = Number((await redis.get(dayKey())) ?? 0);
   if (current + priceStars > env.MAX_STARS_PER_DAY) {
     throw new RiskRejectionError(

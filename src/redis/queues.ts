@@ -23,7 +23,7 @@ export async function enqueuePurchase(
     "purchase",
     { slug, expectedPriceStars },
     {
-      jobId: `purchase:${slug}`,
+      jobId: `purchase-${slug}`,
       removeOnComplete: true,
       removeOnFail: 100,
     },
