@@ -10,6 +10,12 @@ import { evaluateListing } from "../strategy/index.js";
 import { claimListing } from "../redis/dedup.js";
 import { enqueuePurchase } from "../redis/queues.js";
 import { sendNotification, giftUrl } from "../notifications/telegram.js";
+import {
+  describeFatalError,
+  isFatalRpcError,
+  markSweepCompleted,
+  notifyFatalAndExit,
+} from "../watchdog.js";
 
 const logger = pino({ name: "listing-collector" });
 const defaultMonitoredGiftIds = [
@@ -44,6 +50,9 @@ async function getLimitedGiftIds(client: TelegramClient): Promise<string[]> {
       return limitedIds;
     }
   } catch (error) {
+    if (isFatalRpcError(error)) {
+      throw error;
+    }
     logger.warn({ err: error }, "Failed to fetch live catalog from Telegram, using default gift IDs fallback");
   }
 
@@ -263,6 +272,13 @@ async function collectGiftListings(client: TelegramClient, giftId: string, commi
       offset = page.nextOffset;
     } while (offset.length > 0);
   } catch (error) {
+    if (isFatalRpcError(error)) {
+      logger.error(
+        { giftId, err: describeFatalError(error) },
+        "Fatal RPC error while fetching resale star gifts",
+      );
+      throw error;
+    }
     logger.error({ giftId, err: error }, "Failed to fetch resale star gifts for giftId");
   } finally {
     if (seenSlugs.size > 0) {
@@ -327,7 +343,11 @@ export async function runCollectorLoop(
   while (true) {
     try {
       await collectOnce(client, commissionRate);
+      markSweepCompleted();
     } catch (error) {
+      if (isFatalRpcError(error)) {
+        await notifyFatalAndExit(`Fatal RPC error in collector: ${describeFatalError(error)}`);
+      }
       logger.error({ err: error }, "Collector sweep failed, will retry");
     }
     await new Promise((resolve) => setTimeout(resolve, env.POLL_INTERVAL_MS));

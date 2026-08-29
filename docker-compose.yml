@@ -3,10 +3,11 @@ services:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: sniper
-      POSTGRES_PASSWORD: sniper
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD must be set in .env}
       POSTGRES_DB: nft_sniper
+    command: ["postgres", "-c", "log_connections=on"]
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -17,12 +18,24 @@ services:
 
   redis:
     image: redis:7-alpine
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set in .env}
+    command:
+      - redis-server
+      - --requirepass
+      - ${REDIS_PASSWORD}
+      - --rename-command
+      - REPLICAOF
+      - ""
+      - --rename-command
+      - SLAVEOF
+      - ""
     ports:
-      - "6379:6379"
+      - "127.0.0.1:6379:6379"
     volumes:
       - redisdata:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "redis-cli --no-auth-warning -a \"$$REDIS_PASSWORD\" ping | grep -q PONG"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -32,7 +45,7 @@ services:
     command: ["node", "dist/db/migrate.js"]
     env_file: .env
     environment:
-      DATABASE_URL: postgres://sniper:sniper@postgres:5432/nft_sniper
+      DATABASE_URL: postgres://sniper:${POSTGRES_PASSWORD}@postgres:5432/nft_sniper
     depends_on:
       postgres:
         condition: service_healthy
@@ -42,8 +55,8 @@ services:
     command: ["npm", "start"]
     env_file: .env
     environment:
-      DATABASE_URL: postgres://sniper:sniper@postgres:5432/nft_sniper
-      REDIS_URL: redis://redis:6379
+      DATABASE_URL: postgres://sniper:${POSTGRES_PASSWORD}@postgres:5432/nft_sniper
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
     restart: unless-stopped
     depends_on:
       postgres:

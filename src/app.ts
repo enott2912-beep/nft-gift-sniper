@@ -9,6 +9,7 @@ import {
   createCollectorSession,
   runCollectorLoop,
 } from "./collector/listing-collector.js";
+import { notifyFatalAndExit, startSweepWatchdog } from "./watchdog.js";
 
 const logger = pino({ name: "app" });
 
@@ -19,9 +20,12 @@ async function main(): Promise<void> {
 
   const commissionRate = await createCollectorSession(client);
 
+  startSweepWatchdog();
+
   const collectorLoop = runCollectorLoop(client, commissionRate).catch(
-    (error) => {
+    async (error) => {
       logger.error({ err: error }, "Collector loop terminated");
+      await notifyFatalAndExit("Collector loop terminated unexpectedly");
     },
   );
 

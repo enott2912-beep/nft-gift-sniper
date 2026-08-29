@@ -1,0 +1,99 @@
+import pino from "pino";
+import { env } from "./config/env.js";
+import { redis } from "./redis/client.js";
+import { sendNotification } from "./notifications/telegram.js";
+
+const logger = pino({ name: "watchdog" });
+
+const FATAL_NOTIFY_THROTTLE_SECONDS = 3600;
+const NOTIFY_KEY = "watchdog:last-fatal-notify";
+
+const FATAL_RPC_PATTERNS = [
+  "SESSION_REVOKED",
+  "SESSION_EXPIRED",
+  "AUTH_KEY_UNREGISTERED",
+  "AUTH_KEY_INVALID",
+  "AUTH_KEY_DUPLICATED",
+  "USER_DEACTIVATED",
+] as const;
+
+export class FatalRpcError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "FatalRpcError";
+  }
+}
+
+let lastSweepCompletedAt = Date.now();
+let exiting = false;
+
+function errorTexts(error: unknown): string[] {
+  if (typeof error !== "object" || error === null) {
+    return [String(error)];
+  }
+
+  const record = error as Record<string, unknown>;
+  return [
+    error instanceof Error ? error.message : "",
+    typeof record.errorMessage === "string" ? record.errorMessage : "",
+    record.code !== undefined && record.code !== null ? String(record.code) : "",
+  ];
+}
+
+export function isFatalRpcError(error: unknown): boolean {
+  const texts = errorTexts(error).join(" ");
+  return FATAL_RPC_PATTERNS.some((pattern) => texts.includes(pattern));
+}
+
+export function describeFatalError(error: unknown): string {
+  const texts = errorTexts(error).filter((text) => text.length > 0);
+  const summary = texts.join(" | ") || String(error);
+  return summary.slice(0, 200);
+}
+
+export async function notifyFatalAndExit(reason: string): Promise<never> {
+  if (exiting) {
+    process.exit(1);
+  }
+  exiting = true;
+  logger.fatal({ reason }, "Fatal condition detected, exiting for supervised restart");
+
+  let notified = false;
+  try {
+    const first = await redis.set(NOTIFY_KEY, "1", "EX", FATAL_NOTIFY_THROTTLE_SECONDS, "NX");
+    notified = first === "OK";
+  } catch (error) {
+    logger.warn({ err: error }, "Failed to check notification throttle in Redis, will notify");
+    notified = true;
+  }
+
+  if (notified) {
+    await sendNotification(`Sniper fatal stop (container will restart): ${reason}`);
+  } else {
+    logger.info({ reason }, "Fatal notification suppressed by throttle");
+  }
+
+  await new Promise((resolve) => setTimeout(resolve, env.WATCHDOG_FATAL_RESTART_DELAY_MS));
+  process.exit(1);
+}
+
+export function markSweepCompleted(): void {
+  lastSweepCompletedAt = Date.now();
+}
+
+export function startSweepWatchdog(): NodeJS.Timeout {
+  lastSweepCompletedAt = Date.now();
+  const maxSilenceMs = env.SWEEP_WATCHDOG_MAX_SILENCE_MS;
+
+  const timer = setInterval(() => {
+    const silentForMs = Date.now() - lastSweepCompletedAt;
+    if (silentForMs > maxSilenceMs) {
+      void notifyFatalAndExit(
+        `No completed marketplace sweep for ${Math.round(silentForMs / 1000)}s (limit ${Math.round(maxSilenceMs / 1000)}s)`,
+      );
+    }
+  }, 60_000);
+
+  timer.unref();
+  return timer;
+}

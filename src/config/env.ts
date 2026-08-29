@@ -33,6 +33,8 @@ const EnvSchema = z.object({
   DEDUP_TTL_SECONDS: z.coerce.number().int().positive().default(3600),
   MAX_FLOOR_AGE_MS: z.coerce.number().int().positive().default(3600000),
   RESALE_COMMISSION_PERMILLE: z.coerce.number().int().min(0).max(1000).optional(),
+  SWEEP_WATCHDOG_MAX_SILENCE_MS: z.coerce.number().int().positive().default(900000),
+  WATCHDOG_FATAL_RESTART_DELAY_MS: z.coerce.number().int().nonnegative().default(300000),
 });
 
 const parsed = EnvSchema.safeParse(process.env);

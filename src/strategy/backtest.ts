@@ -1,5 +1,5 @@
 import { db, closeDb } from "../db/client.js";
-import { listings } from "../db/schema/index.js";
+import { listings, type Listing } from "../db/schema/index.js";
 import { evaluateListing } from "./strategy-engine.js";
 import { getResaleCommissionPermille } from "../marketplaces/telegram-stars/app-config.js";
 import { createTelegramClient } from "../marketplaces/telegram-stars/client.js";
@@ -14,13 +14,28 @@ async function main() {
   console.log(`\n━━━ Strategy Backtest ━━━`);
   console.log(`Commission: ${permille}‰ seller share (${((1000 - permille) / 10).toFixed(1)}% Telegram fee)\n`);
 
-  const allListings = await db.select().from(listings);
+  const allListings = (await db
+    .select({
+      slug: listings.slug,
+      giftId: listings.giftId,
+      title: listings.title,
+      modelName: listings.modelName,
+      backdropName: listings.backdropName,
+      patternName: listings.patternName,
+      modelRarityPermille: listings.modelRarityPermille,
+      backdropRarityPermille: listings.backdropRarityPermille,
+      patternRarityPermille: listings.patternRarityPermille,
+      resalePriceStars: listings.resalePriceStars,
+    })
+    .from(listings)) as unknown as Listing[];
   console.log(`Total listings: ${allListings.length}\n`);
 
   const results = { buy: 0, skip: 0, noRule: 0 };
 
   for (const listing of allListings) {
-    const decision = await evaluateListing(listing, commissionRate);
+    const decision = await evaluateListing(listing, commissionRate, undefined, {
+      persist: false,
+    });
 
     if (!decision) {
       results.noRule++;

@@ -18,6 +18,7 @@ export async function evaluateListing(
   listing: Listing,
   commissionRate: number,
   client?: TelegramClient,
+  options?: { persist?: boolean },
 ): Promise<StrategyDecision | null> {
   const matchingRules = await findMatchingRules(listing);
   if (matchingRules.length === 0) return null;
@@ -73,7 +74,7 @@ export async function evaluateListing(
     }
   }
 
-  if (bestDecision?.action === "BUY") {
+  if (bestDecision?.action === "BUY" && options?.persist !== false) {
     await recordWouldBuy(listing, bestDecision, {
       floorCheckedAt,
       floorListingSlug: floorResult.floorListingSlug,
