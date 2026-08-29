@@ -20,6 +20,7 @@ import {
   recordSpend,
   RiskRejectionError,
 } from "../risk/risk-manager.js";
+import { describeFatalError, isFatalRpcError } from "../watchdog.js";
 
 const logger = pino({ name: "stars-buyer" });
 
@@ -97,12 +98,20 @@ async function recheckListing(
   let offset = "";
   let found: ResaleGift | undefined;
 
-  do {
-    const page = await fetchResaleStarGifts(client, listing.giftId, offset, 50);
-    found = findResaleGiftBySlug(page.gifts, slug);
-    if (found) break;
-    offset = page.nextOffset;
-  } while (offset.length > 0);
+  try {
+    do {
+      const page = await fetchResaleStarGifts(client, listing.giftId, offset, 50);
+      found = findResaleGiftBySlug(page.gifts, slug);
+      if (found) break;
+      offset = page.nextOffset;
+    } while (offset.length > 0);
+  } catch (error) {
+    if (isFatalRpcError(error)) {
+      logger.error({ slug, err: describeFatalError(error) }, "Fatal RPC error during listing recheck");
+      throw error;
+    }
+    throw error;
+  }
 
   if (!found) {
     throw new RiskRejectionError(`Listing ${slug} no longer present on the resale market`);
@@ -129,9 +138,24 @@ export async function purchaseResaleGift(
 
   await assertCanPurchase(expectedPriceStars);
 
-  const listing = await recheckListing(client, slug);
+  let listing: { giftId: string; resalePriceStars: number };
+  try {
+    listing = await recheckListing(client, slug);
+  } catch (error) {
+    if (isFatalRpcError(error)) throw error;
+    throw error;
+  }
 
-  const form = await getPaymentForm(client, slug);
+  let form: PaymentFormInfo;
+  try {
+    form = await getPaymentForm(client, slug);
+  } catch (error) {
+    if (isFatalRpcError(error)) {
+      logger.error({ slug, err: describeFatalError(error) }, "Fatal RPC error while fetching payment form");
+      throw error;
+    }
+    throw error;
+  }
 
   if (form.totalStars !== expectedPriceStars) {
     throw new RiskRejectionError(
@@ -143,7 +167,16 @@ export async function purchaseResaleGift(
     `Purchase submitted: ${slug} for ${expectedPriceStars} stars\n🔗 View gift: ${giftUrl(slug)}`,
   );
 
-  const result = await sendStarsForm(client, form.formId, form.invoice);
+  let result: unknown;
+  try {
+    result = await sendStarsForm(client, form.formId, form.invoice);
+  } catch (error) {
+    if (isFatalRpcError(error)) {
+      logger.error({ slug, err: describeFatalError(error) }, "Fatal RPC error while sending Stars form");
+      throw error;
+    }
+    throw error;
+  }
   const updates = asRecord(result);
 
   await recordSpend(expectedPriceStars);

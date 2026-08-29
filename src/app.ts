@@ -9,7 +9,7 @@ import {
   createCollectorSession,
   runCollectorLoop,
 } from "./collector/listing-collector.js";
-import { notifyFatalAndExit, startSweepWatchdog } from "./watchdog.js";
+import { describeFatalError, isFatalRpcError, notifyFatalAndExit, startSweepWatchdog, stopSweepWatchdog } from "./watchdog.js";
 
 const logger = pino({ name: "app" });
 
@@ -20,21 +20,30 @@ async function main(): Promise<void> {
 
   const commissionRate = await createCollectorSession(client);
 
-  startSweepWatchdog();
+  const watchdogTimer = startSweepWatchdog();
 
   const collectorLoop = runCollectorLoop(client, commissionRate).catch(
     async (error) => {
+      if (isFatalRpcError(error)) {
+        await notifyFatalAndExit(`Collector loop fatal: ${describeFatalError(error)}`);
+      }
       logger.error({ err: error }, "Collector loop terminated");
       await notifyFatalAndExit("Collector loop terminated unexpectedly");
     },
   );
 
+  let worker: Awaited<ReturnType<typeof createPurchaseWorker>> | null = null;
   if (env.BUYER_ENABLED) {
-    const worker = await createPurchaseWorker(client);
+    worker = await createPurchaseWorker(client);
     logger.info("Purchase worker started");
 
     worker.on("closed", () => {
       logger.warn("Purchase worker closed");
+    });
+    worker.on("error", (error) => {
+      if (isFatalRpcError(error)) {
+        void notifyFatalAndExit(`Purchase worker fatal: ${describeFatalError(error)}`);
+      }
     });
   } else {
     logger.info(
@@ -44,6 +53,11 @@ async function main(): Promise<void> {
 
   const shutdown = async () => {
     logger.info("Stopping app");
+    stopSweepWatchdog();
+    if (watchdogTimer) clearInterval(watchdogTimer);
+    try {
+      if (worker) await worker.close();
+    } catch {}
     await client.disconnect();
     await closeQueue();
     await closeRedis();

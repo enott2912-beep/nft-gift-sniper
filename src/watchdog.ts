@@ -26,18 +26,28 @@ export class FatalRpcError extends Error {
 
 let lastSweepCompletedAt = Date.now();
 let exiting = false;
+let activeWatchdogTimer: NodeJS.Timeout | null = null;
 
-function errorTexts(error: unknown): string[] {
+function errorTexts(error: unknown, seen = new Set<unknown>()): string[] {
   if (typeof error !== "object" || error === null) {
     return [String(error)];
   }
+  if (seen.has(error)) return [];
+  seen.add(error);
 
   const record = error as Record<string, unknown>;
-  return [
+  const parts: string[] = [
     error instanceof Error ? error.message : "",
     typeof record.errorMessage === "string" ? record.errorMessage : "",
     record.code !== undefined && record.code !== null ? String(record.code) : "",
   ];
+
+  const cause = (record.cause ?? (error instanceof Error ? (error as Error).cause : undefined)) as unknown;
+  if (cause !== undefined && cause !== null) {
+    parts.push(...errorTexts(cause, seen));
+  }
+
+  return parts;
 }
 
 export function isFatalRpcError(error: unknown): boolean {
@@ -85,6 +95,8 @@ export function startSweepWatchdog(): NodeJS.Timeout {
   lastSweepCompletedAt = Date.now();
   const maxSilenceMs = env.SWEEP_WATCHDOG_MAX_SILENCE_MS;
 
+  if (activeWatchdogTimer) clearInterval(activeWatchdogTimer);
+
   const timer = setInterval(() => {
     const silentForMs = Date.now() - lastSweepCompletedAt;
     if (silentForMs > maxSilenceMs) {
@@ -95,5 +107,13 @@ export function startSweepWatchdog(): NodeJS.Timeout {
   }, 60_000);
 
   timer.unref();
+  activeWatchdogTimer = timer;
   return timer;
+}
+
+export function stopSweepWatchdog(): void {
+  if (activeWatchdogTimer) {
+    clearInterval(activeWatchdogTimer);
+    activeWatchdogTimer = null;
+  }
 }

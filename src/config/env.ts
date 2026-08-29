@@ -11,31 +11,70 @@ function booleanFromEnv(value: unknown): boolean {
   return Boolean(value);
 }
 
-const EnvSchema = z.object({
-  DATABASE_URL: z.string().url(),
-  REDIS_URL: z.string().url(),
+const EnvSchema = z
+  .object({
+    NODE_ENV: z.enum(["development", "production", "test"]).optional().default("production"),
+    DATABASE_URL: z.string().url(),
+    REDIS_URL: z.string().url(),
 
-  TELEGRAM_API_ID: z.coerce.number().int().positive(),
-  TELEGRAM_API_HASH: z.string().min(1),
-  TELEGRAM_SESSION_STRING: z.string().optional().default(""),
+    TELEGRAM_API_ID: z.coerce.number().int().positive(),
+    TELEGRAM_API_HASH: z.string().min(1),
+    TELEGRAM_SESSION_STRING: z.string().optional().default(""),
 
-  TELEGRAM_BOT_TOKEN: z.string().optional().default(""),
-  TELEGRAM_CHAT_ID: z.string().optional().default(""),
+    TELEGRAM_BOT_TOKEN: z.string().optional().default(""),
+    TELEGRAM_CHAT_ID: z.string().optional().default(""),
 
-  BUYER_ENABLED: z.preprocess(booleanFromEnv, z.boolean()).default(false),
-  BUYER_QUEUE_NAME: z.string().optional().default("buyer-purchases"),
+    POSTGRES_PASSWORD: z.string().min(1, "POSTGRES_PASSWORD is required (set a strong password in .env)"),
+    REDIS_PASSWORD: z.string().min(1, "REDIS_PASSWORD is required (set a strong password in .env)"),
 
-  MAX_STARS_PER_PURCHASE: z.coerce.number().int().positive().optional(),
-  MAX_STARS_PER_DAY: z.coerce.number().int().positive().optional(),
-  MAX_PURCHASES_PER_HOUR: z.coerce.number().int().positive().default(10),
+    BUYER_ENABLED: z.preprocess(booleanFromEnv, z.boolean()).default(false),
+    BUYER_QUEUE_NAME: z.string().optional().default("buyer-purchases"),
 
-  POLL_INTERVAL_MS: z.coerce.number().int().positive().default(1500),
-  DEDUP_TTL_SECONDS: z.coerce.number().int().positive().default(3600),
-  MAX_FLOOR_AGE_MS: z.coerce.number().int().positive().default(3600000),
-  RESALE_COMMISSION_PERMILLE: z.coerce.number().int().min(0).max(1000).optional(),
-  SWEEP_WATCHDOG_MAX_SILENCE_MS: z.coerce.number().int().positive().default(900000),
-  WATCHDOG_FATAL_RESTART_DELAY_MS: z.coerce.number().int().nonnegative().default(300000),
-});
+    MAX_STARS_PER_PURCHASE: z.coerce.number().int().positive().optional(),
+    MAX_STARS_PER_DAY: z.coerce.number().int().positive().optional(),
+    MAX_PURCHASES_PER_HOUR: z.coerce.number().int().positive().default(10),
+
+    POLL_INTERVAL_MS: z.coerce.number().int().positive().default(1500),
+    DEDUP_TTL_SECONDS: z.coerce.number().int().positive().default(3600),
+    MAX_FLOOR_AGE_MS: z.coerce.number().int().positive().default(3600000),
+    RESALE_COMMISSION_PERMILLE: z.coerce.number().int().min(0).max(1000).optional(),
+    SWEEP_WATCHDOG_MAX_SILENCE_MS: z.coerce.number().int().positive().default(900000),
+    WATCHDOG_FATAL_RESTART_DELAY_MS: z.coerce.number().int().nonnegative().default(300000),
+  })
+  .superRefine((data, ctx) => {
+    const isProd = data.NODE_ENV === "production";
+    const minLen = isProd ? 16 : 8;
+    for (const key of ["POSTGRES_PASSWORD", "REDIS_PASSWORD"] as const) {
+      const value = data[key] as string;
+      if (value.length < minLen) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.too_small,
+          minimum: minLen,
+          type: "string",
+          inclusive: true,
+          path: [key],
+          message: `${key} must be at least ${minLen} characters in ${data.NODE_ENV} (got ${value.length})`,
+        });
+      }
+      if (value === "change-me-strong" || value === "sniper" || value === "password") {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [key],
+          message: `${key} must not use placeholder/default value`,
+        });
+      }
+    }
+    if (isProd) {
+      const hasPassword = data.REDIS_URL.includes("@") && data.REDIS_URL.includes("redis://:");
+      if (!hasPassword) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["REDIS_URL"],
+          message: "REDIS_URL must contain password in production (redis://:<REDIS_PASSWORD>@...)",
+        });
+      }
+    }
+  });
 
 const parsed = EnvSchema.safeParse(process.env);
 

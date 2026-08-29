@@ -7,6 +7,7 @@ import type { PurchaseJobData } from "../redis/queues.js";
 import { purchaseResaleGift } from "./stars-buyer.js";
 import { withPurchaseLock, RiskRejectionError } from "../risk/risk-manager.js";
 import { sendNotification, giftUrl } from "../notifications/telegram.js";
+import { describeFatalError, isFatalRpcError, notifyFatalAndExit } from "../watchdog.js";
 
 const logger = pino({ name: "purchase-worker" });
 
@@ -22,9 +23,17 @@ export async function createPurchaseWorker(
     async (job) => {
       const { slug, expectedPriceStars } = job.data;
 
-      await withPurchaseLock(async () => {
-        await purchaseResaleGift(client, slug, expectedPriceStars);
-      });
+      try {
+        await withPurchaseLock(async () => {
+          await purchaseResaleGift(client, slug, expectedPriceStars);
+        });
+      } catch (error) {
+        if (isFatalRpcError(error)) {
+          logger.error({ slug, err: describeFatalError(error) }, "Fatal RPC error in purchase job");
+          await notifyFatalAndExit(`Fatal RPC error in buyer: ${describeFatalError(error)}`);
+        }
+        throw error;
+      }
 
       await sendNotification(
         `Purchase completed: ${slug} for ${expectedPriceStars} stars\n🔗 View gift: ${giftUrl(slug)}`,
@@ -44,6 +53,10 @@ export async function createPurchaseWorker(
   });
 
   worker.on("failed", (job, error) => {
+    if (isFatalRpcError(error)) {
+      void notifyFatalAndExit(`Fatal RPC error in buyer job: ${describeFatalError(error)}`);
+      return;
+    }
     const reason =
       error instanceof RiskRejectionError
         ? error.message
@@ -57,6 +70,10 @@ export async function createPurchaseWorker(
   });
 
   worker.on("error", (error) => {
+    if (isFatalRpcError(error)) {
+      void notifyFatalAndExit(`Fatal RPC error in purchase worker: ${describeFatalError(error)}`);
+      return;
+    }
     logger.error({ err: error }, "Purchase worker error");
   });
 

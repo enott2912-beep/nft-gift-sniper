@@ -241,6 +241,7 @@ async function collectGiftListings(client: TelegramClient, giftId: string, commi
   const seenAt = new Date();
   const seenSlugs = new Set<string>();
   let offset = "";
+  let fatalError: unknown = null;
 
   try {
     do {
@@ -273,6 +274,7 @@ async function collectGiftListings(client: TelegramClient, giftId: string, commi
     } while (offset.length > 0);
   } catch (error) {
     if (isFatalRpcError(error)) {
+      fatalError = error;
       logger.error(
         { giftId, err: describeFatalError(error) },
         "Fatal RPC error while fetching resale star gifts",
@@ -281,6 +283,10 @@ async function collectGiftListings(client: TelegramClient, giftId: string, commi
     }
     logger.error({ giftId, err: error }, "Failed to fetch resale star gifts for giftId");
   } finally {
+    if (fatalError !== null) {
+      logger.warn({ giftId }, "Skipping inactive soft-mark due to fatal RPC error");
+      return;
+    }
     if (seenSlugs.size > 0) {
       await db
         .update(listings)

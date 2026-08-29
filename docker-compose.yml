@@ -30,6 +30,21 @@ services:
       - --rename-command
       - SLAVEOF
       - ""
+      - --rename-command
+      - CONFIG
+      - ""
+      - --rename-command
+      - FLUSHDB
+      - ""
+      - --rename-command
+      - FLUSHALL
+      - ""
+      - --rename-command
+      - DEBUG
+      - ""
+      - --rename-command
+      - SHUTDOWN
+      - ""
     ports:
       - "127.0.0.1:6379:6379"
     volumes:
@@ -46,6 +61,7 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgres://sniper:${POSTGRES_PASSWORD}@postgres:5432/nft_sniper
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
     depends_on:
       postgres:
         condition: service_healthy
