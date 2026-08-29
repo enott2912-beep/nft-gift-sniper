@@ -11,6 +11,8 @@
     "start": "node dist/app.js",
     "clean": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\"",
     "build": "npm run clean && tsc -p .",
+    "setup:env": "tsx src/scripts/ensure-env.ts",
+    "postinstall": "npm run setup:env",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/migrate.ts",
     "db:check": "tsx src/db/check.ts",
