@@ -240,8 +240,10 @@ async function upsertListing(listing: NewListing): Promise<void> {
 async function collectGiftListings(client: TelegramClient, giftId: string, commissionRate: number): Promise<void> {
   const seenAt = new Date();
   const seenSlugs = new Set<string>();
+  const newListings: string[] = [];
   let offset = "";
   let fatalError: unknown = null;
+  let paginationCompleted = false;
 
   try {
     do {
@@ -266,12 +268,21 @@ async function collectGiftListings(client: TelegramClient, giftId: string, commi
             },
             "Observed resale listing",
           );
-          await evaluateNewListing(client, listing.slug, commissionRate);
+          newListings.push(listing.slug);
         }
       }
 
       offset = page.nextOffset;
     } while (offset.length > 0);
+
+    paginationCompleted = true;
+
+    if (newListings.length > 0) {
+      logger.debug({ giftId, count: newListings.length }, "Evaluating new listings after pagination");
+      for (const slug of newListings) {
+        await evaluateNewListing(client, slug, commissionRate);
+      }
+    }
   } catch (error) {
     if (isFatalRpcError(error)) {
       fatalError = error;
@@ -285,6 +296,10 @@ async function collectGiftListings(client: TelegramClient, giftId: string, commi
   } finally {
     if (fatalError !== null) {
       logger.warn({ giftId }, "Skipping inactive soft-mark due to fatal RPC error");
+      return;
+    }
+    if (!paginationCompleted) {
+      logger.warn({ giftId, seenCount: seenSlugs.size }, "Pagination incomplete, skipping inactive marking to avoid phantoms");
       return;
     }
     if (seenSlugs.size > 0) {

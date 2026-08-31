@@ -7,6 +7,7 @@ import { and, eq } from "drizzle-orm";
 import { listings, purchases, type Purchase } from "../db/schema/index.js";
 import { buildResaleInvoice } from "../marketplaces/telegram-stars/tl.js";
 import { fetchResaleStarGifts } from "../marketplaces/telegram-stars/client.js";
+import { getResaleCommissionPermille } from "../marketplaces/telegram-stars/app-config.js";
 import {
   asRecord,
   findResaleGiftBySlug,
@@ -21,6 +22,7 @@ import {
   RiskRejectionError,
 } from "../risk/risk-manager.js";
 import { describeFatalError, isFatalRpcError } from "../watchdog.js";
+import { getFloorPrice } from "../pricing/floor-price.js";
 
 const logger = pino({ name: "stars-buyer" });
 
@@ -144,6 +146,20 @@ export async function purchaseResaleGift(
   } catch (error) {
     if (isFatalRpcError(error)) throw error;
     throw error;
+  }
+
+  // Re-verify floor hasn't dropped since enqueue
+  const commissionPermille = await getResaleCommissionPermille(client);
+  const commissionRate = 1 - commissionPermille / 1000;
+  const liveFloorResult = await getFloorPrice(
+    { giftId: listing.giftId, excludeSlug: slug },
+    commissionRate,
+  );
+
+  if (liveFloorResult.floorPrice !== null && listing.resalePriceStars >= liveFloorResult.floorPrice) {
+    throw new RiskRejectionError(
+      `Candidate ${slug} price ${listing.resalePriceStars} no longer below floor ${liveFloorResult.floorPrice}`,
+    );
   }
 
   let form: PaymentFormInfo;

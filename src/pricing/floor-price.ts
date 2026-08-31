@@ -1,7 +1,10 @@
 import { and, eq, gt, min, ne, sql } from "drizzle-orm";
+import pino from "pino";
 import { db } from "../db/client.js";
 import { env } from "../config/env.js";
 import { listings } from "../db/schema/index.js";
+
+const logger = pino({ name: "floor-price" });
 
 export type FloorPriceFilter = {
   giftId: string;
@@ -41,6 +44,25 @@ export async function getFloorPrice(
     .from(listings)
     .where(and(...conditions));
 
+  const activeCount = result?.count ?? 0;
+  if (activeCount < env.MIN_FLOOR_SAMPLE_SIZE) {
+    logger.debug(
+      {
+        giftId: filter.giftId,
+        activeCount,
+        minRequired: env.MIN_FLOOR_SAMPLE_SIZE,
+      },
+      "Floor rejected: insufficient sample size",
+    );
+    return {
+      floorPrice: null,
+      netFloorPrice: null,
+      activeCount,
+      floorListingSlug: null,
+      floorListingLastSeenAt: null,
+    };
+  }
+
   const floorPrice = result?.minPrice ?? null;
 
   let floorListingSlug: string | null = null;
@@ -65,7 +87,7 @@ export async function getFloorPrice(
     floorPrice,
     netFloorPrice:
       floorPrice !== null ? Math.floor(floorPrice * (1 - commissionRate)) : null,
-    activeCount: result?.count ?? 0,
+    activeCount,
     floorListingSlug,
     floorListingLastSeenAt,
   };
