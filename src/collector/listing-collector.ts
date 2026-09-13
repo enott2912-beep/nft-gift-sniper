@@ -66,7 +66,9 @@ async function collectOnce(client: TelegramClient, commissionRate: number): Prom
 
   for (const giftId of giftIds) {
     await collectGiftListings(client, giftId, commissionRate);
-    await new Promise((resolve) => setTimeout(resolve, 1500));
+    markSweepCompleted();
+    const jitter = Math.floor(Math.random() * 800);
+    await new Promise((resolve) => setTimeout(resolve, 2500 + jitter));
   }
 
   logger.info(
