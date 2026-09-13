@@ -248,8 +248,10 @@ async function collectGiftListings(client: TelegramClient, giftId: string, commi
   let paginationCompleted = false;
 
   try {
+    let pageIdx = 0;
     do {
       const page = await fetchResaleStarGifts(client, giftId, offset, pageLimit);
+      pageIdx++;
 
       for (const gift of page.gifts) {
         const listing = normalizeListing(giftId, gift, seenAt);
@@ -275,6 +277,11 @@ async function collectGiftListings(client: TelegramClient, giftId: string, commi
       }
 
       offset = page.nextOffset;
+      if (offset.length > 0) {
+        markSweepCompleted();
+        const pageJitter = Math.floor(Math.random() * 400);
+        await new Promise((resolve) => setTimeout(resolve, 900 + pageJitter));
+      }
     } while (offset.length > 0);
 
     paginationCompleted = true;
