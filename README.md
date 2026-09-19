@@ -230,6 +230,45 @@ Operational notes:
 - Backup Postgres regularly: `docker compose exec postgres pg_dump -U sniper nft_sniper > backup.sql`.
 - The purchase worker only boots when `BUYER_ENABLED=true`; otherwise the app is read-only.
 
+### CI/CD with GitHub Actions
+
+Automated CI/CD is configured in `.github/workflows/deploy.yml`:
+1. **CI (`validate`)**: Runs on pull requests and pushes to `main`. Installs dependencies with `npm ci`, compiles TypeScript (`npm run build`), and validates the `Dockerfile` build.
+2. **CD (`deploy`)**: Runs automatically upon push to `main` (or via manual trigger `Actions -> Run workflow`). Connects to the remote server via SSH, pulls the latest code (`git reset --hard origin/main`), rebuilds images, runs migrations, restarts containers with zero-downtime, and prunes unused images.
+
+#### 1. Configure GitHub Secrets
+
+Go to **Settings -> Secrets and variables -> Actions** in your GitHub repository and add:
+
+| Secret | Required | Description |
+|---|---|---|
+| `SSH_HOST` | ✅ | Server IP or hostname (e.g. `194.87.x.x`) |
+| `SSH_USER` | ✅ | SSH username on the server (e.g. `root` or `ubuntu`) |
+| `SSH_PASSWORD` | 🔀 *(either)* | Server SSH user password (if connecting via password) |
+| `SSH_KEY` | 🔀 *(either)* | Private SSH key (if connecting via SSH key) |
+| `SSH_PORT` | ⬜ | SSH port (defaults to `22` if not set) |
+| `DEPLOY_PATH` | ⬜ | Path to project on server (defaults to `$HOME/nft-gift-sniper`) |
+
+> 🔒 **Security:** MTProto session strings and Telegram credentials remain strictly in `.env` on the server and are **never** stored in GitHub Secrets.
+
+#### 2. Server Git Authentication (Deploy Key)
+
+Since this is a private repository, configure a read-only Deploy Key so the server can fetch updates:
+
+```bash
+# On the remote server:
+ssh-keygen -t ed25519 -C "vps-deploy-key" -f ~/.ssh/github_deploy_key
+cat ~/.ssh/github_deploy_key.pub
+```
+
+1. Copy the public key into GitHub: **Settings -> Deploy keys -> Add deploy key** (leave "Allow write access" unchecked).
+2. Configure SSH on the server (`~/.ssh/config`):
+   ```ssh
+   Host github.com
+     IdentityFile ~/.ssh/github_deploy_key
+     StrictHostKeyChecking accept-new
+   ```
+
 ## Security
 
 - Telegram MTProto credentials and `TELEGRAM_SESSION_STRING` exist only in `.env` (git-ignored).

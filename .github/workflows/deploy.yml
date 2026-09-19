@@ -1,0 +1,139 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Build & Validate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Typecheck & Build
+        run: npm run build
+
+      - name: Verify Docker Build
+        run: docker build -t nft-gift-sniper:test .
+
+  deploy:
+    name: Deploy to Remote Server
+    needs: validate
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Deploy over SSH (Password Auth)
+        if: ${{ secrets.SSH_KEY == '' }}
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          password: ${{ secrets.SSH_PASSWORD }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          script: |
+            set -euo pipefail
+
+            DEPLOY_DIR="${{ secrets.DEPLOY_PATH || '' }}"
+            if [ -z "$DEPLOY_DIR" ]; then
+              DEPLOY_DIR="$HOME/nft-gift-sniper"
+            else
+              eval DEPLOY_DIR="$DEPLOY_DIR"
+            fi
+
+            echo "==> Navigating to project directory: $DEPLOY_DIR"
+            cd "$DEPLOY_DIR"
+
+            if [ ! -f .env ]; then
+              echo "ERROR: .env file not found in $DEPLOY_DIR! Deployment aborted."
+              exit 1
+            fi
+
+            echo "==> Fetching latest changes from origin/main..."
+            git fetch origin main
+            git reset --hard origin/main
+
+            echo "==> Building Docker images..."
+            docker compose build
+
+            echo "==> Running database migrations..."
+            docker compose run --rm migrate
+
+            echo "==> Recreating services..."
+            docker compose up -d
+
+            echo "==> Cleaning up unused Docker images..."
+            docker image prune -f
+
+            echo "==> Verifying container status..."
+            sleep 5
+            docker compose ps
+
+            echo "==> Recent app logs:"
+            docker compose logs --tail=30 app
+
+      - name: Deploy over SSH (SSH Key Auth)
+        if: ${{ secrets.SSH_KEY != '' }}
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_KEY }}
+          port: ${{ secrets.SSH_PORT || 22 }}
+          script: |
+            set -euo pipefail
+
+            DEPLOY_DIR="${{ secrets.DEPLOY_PATH || '' }}"
+            if [ -z "$DEPLOY_DIR" ]; then
+              DEPLOY_DIR="$HOME/nft-gift-sniper"
+            else
+              eval DEPLOY_DIR="$DEPLOY_DIR"
+            fi
+
+            echo "==> Navigating to project directory: $DEPLOY_DIR"
+            cd "$DEPLOY_DIR"
+
+            if [ ! -f .env ]; then
+              echo "ERROR: .env file not found in $DEPLOY_DIR! Deployment aborted."
+              exit 1
+            fi
+
+            echo "==> Fetching latest changes from origin/main..."
+            git fetch origin main
+            git reset --hard origin/main
+
+            echo "==> Building Docker images..."
+            docker compose build
+
+            echo "==> Running database migrations..."
+            docker compose run --rm migrate
+
+            echo "==> Recreating services..."
+            docker compose up -d
+
+            echo "==> Cleaning up unused Docker images..."
+            docker image prune -f
+
+            echo "==> Verifying container status..."
+            sleep 5
+            docker compose ps
+
+            echo "==> Recent app logs:"
+            docker compose logs --tail=30 app
