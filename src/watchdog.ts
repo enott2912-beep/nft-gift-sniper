@@ -55,6 +55,19 @@ export function isFatalRpcError(error: unknown): boolean {
   return FATAL_RPC_PATTERNS.some((pattern) => texts.includes(pattern));
 }
 
+const TERMINAL_AUTH_PATTERNS = [
+  "SESSION_REVOKED",
+  "SESSION_EXPIRED",
+  "AUTH_KEY_UNREGISTERED",
+  "AUTH_KEY_INVALID",
+  "USER_DEACTIVATED",
+] as const;
+
+export function isTerminalAuthError(error: unknown): boolean {
+  const texts = errorTexts(error).join(" ");
+  return TERMINAL_AUTH_PATTERNS.some((pattern) => texts.includes(pattern));
+}
+
 export function describeFatalError(error: unknown): string {
   const texts = errorTexts(error).filter((text) => text.length > 0);
   const summary = texts.join(" | ") || String(error);
@@ -66,7 +79,14 @@ export async function notifyFatalAndExit(reason: string): Promise<never> {
     process.exit(1);
   }
   exiting = true;
-  logger.fatal({ reason }, "Fatal condition detected, exiting for supervised restart");
+
+  const isTerminal = isTerminalAuthError(reason);
+  logger.fatal(
+    { reason, isTerminal },
+    isTerminal
+      ? "Terminal authentication failure detected (session revoked/invalid). Halting loop."
+      : "Fatal condition detected, exiting for supervised restart",
+  );
 
   let notified = false;
   try {
@@ -78,9 +98,20 @@ export async function notifyFatalAndExit(reason: string): Promise<never> {
   }
 
   if (notified) {
-    await sendNotification(`Sniper fatal stop (container will restart): ${reason}`);
+    const msg = isTerminal
+      ? `🚨 Sniper STOPPED: MTProto session revoked or invalid (${reason}). Manual re-login required via npm run auth:login.`
+      : `Sniper fatal stop (container will restart): ${reason}`;
+    await sendNotification(msg);
   } else {
     logger.info({ reason }, "Fatal notification suppressed by throttle");
+  }
+
+  if (isTerminal) {
+    // Park the process to prevent Docker restart: unless-stopped from hammering Telegram servers
+    logger.error("Entering dormant parking state to prevent restart thrashing. Operator must re-authenticate.");
+    while (true) {
+      await new Promise((resolve) => setTimeout(resolve, 3600_000));
+    }
   }
 
   await new Promise((resolve) => setTimeout(resolve, env.WATCHDOG_FATAL_RESTART_DELAY_MS));

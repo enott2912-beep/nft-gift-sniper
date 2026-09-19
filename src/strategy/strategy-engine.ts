@@ -32,24 +32,6 @@ export async function evaluateListing(
     return null;
   }
 
-  let floorCheckedAt: string | null = null;
-  if (client && floorResult.floorListingSlug) {
-    const recheck = await recheckFloorListing(
-      client,
-      listing.giftId,
-      floorResult.floorListingSlug,
-      floorResult.floorPrice,
-    );
-    floorCheckedAt = new Date().toISOString();
-    if (!recheck.ok) {
-      logger.warn(
-        { slug: listing.slug, floorSlug: floorResult.floorListingSlug, reason: recheck.reason },
-        "Floor re-check failed, treating floor as stale and skipping decision",
-      );
-      return null;
-    }
-  }
-
   const fairValue = await computeFairValue(listing, commissionRate);
   const fairValueStars = fairValue?.fairValueStars ?? floorResult.floorPrice;
 
@@ -74,7 +56,30 @@ export async function evaluateListing(
     }
   }
 
-  if (bestDecision?.action === "BUY" && options?.persist !== false) {
+  if (bestDecision?.action !== "BUY") {
+    return bestDecision;
+  }
+
+  // Only perform live floor re-check for actual BUY candidates to guard against stale floor
+  let floorCheckedAt: string | null = null;
+  if (client && floorResult.floorListingSlug) {
+    const recheck = await recheckFloorListing(
+      client,
+      listing.giftId,
+      floorResult.floorListingSlug,
+      floorResult.floorPrice,
+    );
+    floorCheckedAt = new Date().toISOString();
+    if (!recheck.ok) {
+      logger.warn(
+        { slug: listing.slug, floorSlug: floorResult.floorListingSlug, reason: recheck.reason },
+        "Floor re-check failed, treating floor as stale and skipping decision",
+      );
+      return null;
+    }
+  }
+
+  if (options?.persist !== false) {
     await recordWouldBuy(listing, bestDecision, {
       floorCheckedAt,
       floorListingSlug: floorResult.floorListingSlug,

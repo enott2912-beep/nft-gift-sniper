@@ -62,9 +62,6 @@ function readVector(reader: BinaryReader): unknown[] {
     for (let i = 0; i < count; i++) {
       try {
         const item = reader.tgReadObject();
-        if (i === 0) {
-          console.log("SUCCESSFULLY PARSED ITEM #0:", item);
-        }
         items.push(item);
       } catch (err: any) {
         console.error(`Item #${i} parsing error:`, err.message || err);

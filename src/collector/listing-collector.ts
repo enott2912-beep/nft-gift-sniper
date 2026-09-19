@@ -285,6 +285,15 @@ async function collectGiftListings(client: TelegramClient, giftId: string, commi
     } while (offset.length > 0);
 
     paginationCompleted = true;
+    logger.info(
+      {
+        giftId,
+        pages: pageIdx,
+        activeListings: seenSlugs.size,
+        newListings: newListings.length,
+      },
+      "Gift resale sweep completed",
+    );
 
     if (newListings.length > 0) {
       logger.debug({ giftId, count: newListings.length }, "Evaluating new listings after pagination");
