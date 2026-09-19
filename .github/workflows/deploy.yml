@@ -40,8 +40,19 @@ jobs:
     if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     steps:
+      - name: Detect SSH authentication method
+        id: auth_check
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+        run: |
+          if [ -n "$SSH_KEY" ]; then
+            echo "auth_mode=key" >> "$GITHUB_OUTPUT"
+          else
+            echo "auth_mode=password" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Deploy over SSH (Password Auth)
-        if: ${{ secrets.SSH_KEY == '' }}
+        if: steps.auth_check.outputs.auth_mode == 'password'
         uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.SSH_HOST }}
@@ -90,7 +101,7 @@ jobs:
             docker compose logs --tail=30 app
 
       - name: Deploy over SSH (SSH Key Auth)
-        if: ${{ secrets.SSH_KEY != '' }}
+        if: steps.auth_check.outputs.auth_mode == 'key'
         uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.SSH_HOST }}
