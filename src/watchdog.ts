@@ -79,6 +79,7 @@ export async function notifyFatalAndExit(reason: string): Promise<never> {
     process.exit(1);
   }
   exiting = true;
+  stopSweepWatchdog();
 
   const isTerminal = isTerminalAuthError(reason);
   logger.fatal(
@@ -111,6 +112,11 @@ export async function notifyFatalAndExit(reason: string): Promise<never> {
     logger.error("Entering dormant parking state to prevent restart thrashing. Operator must re-authenticate.");
     while (true) {
       await new Promise((resolve) => setTimeout(resolve, 3600_000));
+      try {
+        await sendNotification(`🚨 Sniper remains stopped: manual Telegram session re-login is still required (${reason}).`);
+      } catch (error) {
+        logger.warn({ err: error }, "Failed to send terminal auth reminder");
+      }
     }
   }
 
@@ -131,6 +137,10 @@ export function startSweepWatchdog(): NodeJS.Timeout {
   const timer = setInterval(() => {
     const silentForMs = Date.now() - lastSweepCompletedAt;
     if (silentForMs > maxSilenceMs) {
+      logger.error(
+        { silentForMs, gap: silentForMs, maxSilenceMs },
+        "Sweep watchdog threshold exceeded",
+      );
       void notifyFatalAndExit(
         `No completed marketplace sweep for ${Math.round(silentForMs / 1000)}s (limit ${Math.round(maxSilenceMs / 1000)}s)`,
       );

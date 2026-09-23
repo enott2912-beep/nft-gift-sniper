@@ -1,6 +1,7 @@
 import { Api, TelegramClient } from "telegram";
 import pino from "pino";
 import { env } from "../../config/env.js";
+import { isFatalRpcError } from "../../watchdog.js";
 
 const logger = pino({ name: "app-config" });
 
@@ -40,6 +41,9 @@ export async function getResaleCommissionPermille(
       "stars_stargift_resale_commission_permille not found in app config",
     );
   } catch (error) {
+    if (isFatalRpcError(error)) {
+      throw error;
+    }
     logger.warn({ err: error }, "Failed to fetch app config from Telegram");
   }
 

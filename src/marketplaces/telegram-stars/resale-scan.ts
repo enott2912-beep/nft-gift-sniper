@@ -1,6 +1,9 @@
 import type { TelegramClient } from "telegram";
 import { fetchResaleStarGifts } from "./client.js";
 
+const FLOOR_RECHECK_CACHE_TTL_MS = 5 * 60 * 1000;
+const floorRecheckCache = new Map<string, number>();
+
 export function toNumber(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) return value;
   if (typeof value === "bigint") return Number(value);
@@ -54,11 +57,17 @@ export async function recheckFloorListing(
   floorSlug: string,
   expectedPrice: number,
 ): Promise<FloorRecheckResult> {
+  const cacheKey = `${giftId}:${floorSlug}:${expectedPrice}`;
+  const cachedAt = floorRecheckCache.get(cacheKey);
+  if (cachedAt && Date.now() - cachedAt < FLOOR_RECHECK_CACHE_TTL_MS) {
+    return { ok: true };
+  }
+
   let offset = "";
   let found: ResaleGift | undefined;
 
   do {
-    const page = await fetchResaleStarGifts(client, giftId, offset, 50);
+    const page = await fetchResaleStarGifts(client, giftId, offset, 100);
     found = findResaleGiftBySlug(page.gifts, floorSlug);
     if (found) break;
     offset = page.nextOffset;
@@ -79,5 +88,6 @@ export async function recheckFloorListing(
     };
   }
 
+  floorRecheckCache.set(cacheKey, Date.now());
   return { ok: true };
 }

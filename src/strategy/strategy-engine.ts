@@ -63,12 +63,18 @@ export async function evaluateListing(
   // Only perform live floor re-check for actual BUY candidates to guard against stale floor
   let floorCheckedAt: string | null = null;
   if (client && floorResult.floorListingSlug) {
-    const recheck = await recheckFloorListing(
-      client,
-      listing.giftId,
-      floorResult.floorListingSlug,
-      floorResult.floorPrice,
-    );
+    let recheck;
+    try {
+      recheck = await recheckFloorListing(
+        client,
+        listing.giftId,
+        floorResult.floorListingSlug,
+        floorResult.floorPrice,
+      );
+    } catch (error) {
+      logger.warn({ slug: listing.slug, err: error }, "Floor re-check failed with an error, skipping decision");
+      return null;
+    }
     floorCheckedAt = new Date().toISOString();
     if (!recheck.ok) {
       logger.warn(

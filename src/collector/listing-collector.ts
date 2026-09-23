@@ -9,6 +9,7 @@ import { getResaleCommissionPermille } from "../marketplaces/telegram-stars/app-
 import { evaluateListing } from "../strategy/index.js";
 import { claimListing } from "../redis/dedup.js";
 import { enqueuePurchase } from "../redis/queues.js";
+import { redis } from "../redis/client.js";
 import { sendNotification, giftUrl } from "../notifications/telegram.js";
 import {
   describeFatalError,
@@ -18,6 +19,7 @@ import {
 } from "../watchdog.js";
 
 const logger = pino({ name: "listing-collector" });
+const SWEEP_CURSOR_KEY = "collector:last-completed-gift-id";
 const defaultMonitoredGiftIds = [
   "6014591077976114307",
   "6012607142387778152",
@@ -61,22 +63,38 @@ async function getLimitedGiftIds(client: TelegramClient): Promise<string[]> {
 
 async function collectOnce(client: TelegramClient, commissionRate: number): Promise<void> {
   const startedAt = Date.now();
-  const giftIds = await getLimitedGiftIds(client);
+  const giftIds = rotateGiftIds(await getLimitedGiftIds(client), await redis.get(SWEEP_CURSOR_KEY));
   logger.info({ totalGiftTypes: giftIds.length }, "Starting marketplace sweep across all active limited gift types");
 
   for (const giftId of giftIds) {
+    const giftStartedAt = Date.now();
     await collectGiftListings(client, giftId, commissionRate);
-    markSweepCompleted();
-    const jitter = Math.floor(Math.random() * 800);
-    await new Promise((resolve) => setTimeout(resolve, 2500 + jitter));
+    await redis.set(SWEEP_CURSOR_KEY, giftId);
+    logger.info({ giftId, durationMs: Date.now() - giftStartedAt }, "Gift sweep duration");
+    const jitter = Math.floor(Math.random() * 400);
+    await new Promise((resolve) => setTimeout(resolve, 800 + jitter));
   }
 
   logger.info(
-    { durationMs: Date.now() - startedAt, totalGiftTypes: giftIds.length },
+    {
+      durationMs: Date.now() - startedAt,
+      totalGiftTypes: giftIds.length,
+      lastFullSweepAt: new Date().toISOString(),
+    },
     "Marketplace sweep completed",
   );
 }
-const pageLimit = 50;
+const pageLimit = 100;
+
+function rotateGiftIds(giftIds: string[], lastCompletedGiftId: string | null): string[] {
+  if (!lastCompletedGiftId) return giftIds;
+  const index = giftIds.indexOf(lastCompletedGiftId);
+  if (index === -1) {
+    logger.warn({ lastCompletedGiftId }, "Sweep cursor is not present in the live catalog; restarting from first gift");
+    return giftIds;
+  }
+  return [...giftIds.slice(index + 1), ...giftIds.slice(0, index + 1)];
+}
 
 type RawGift = Record<string, unknown>;
 
@@ -278,9 +296,8 @@ async function collectGiftListings(client: TelegramClient, giftId: string, commi
 
       offset = page.nextOffset;
       if (offset.length > 0) {
-        markSweepCompleted();
         const pageJitter = Math.floor(Math.random() * 400);
-        await new Promise((resolve) => setTimeout(resolve, 900 + pageJitter));
+        await new Promise((resolve) => setTimeout(resolve, 350 + Math.min(pageJitter, 150)));
       }
     } while (offset.length > 0);
 

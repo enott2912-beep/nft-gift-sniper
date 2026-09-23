@@ -131,9 +131,10 @@ cp .env.example .env
 | `MAX_STARS_PER_PURCHASE` | ⬜ | Per-purchase Stars cap |
 | `MAX_STARS_PER_DAY` | ⬜ | Daily Stars cap |
 | `MAX_PURCHASES_PER_HOUR` | ⬜ | Hourly purchase cap (default `10`) |
-| `POLL_INTERVAL_MS` | ⬜ | Sweep sleep between cycles (default `1500`) |
+| `POLL_INTERVAL_MS` | ⬜ | Sweep sleep between cycles (default `10000`) |
 | `DEDUP_TTL_SECONDS` | ⬜ | Dedup key TTL (default `3600`) |
-| `MAX_FLOOR_AGE_MS` | ⬜ | Floor recency guard (default `3600000`) |
+| `MAX_FLOOR_AGE_MS` | ⬜ | Floor recency guard (default `7200000`) |
+| `SWEEP_WATCHDOG_MAX_SILENCE_MS` | ⬜ | Maximum time without a completed full sweep (default `7200000`) |
 | `RESALE_COMMISSION_PERMILLE` | ⬜ | Seller-share permille, fetched live if unset |
 
 > ⚠️ `BUYER_ENABLED` is parsed with a strict boolean parser — `"false"` is always `false`.
@@ -205,8 +206,9 @@ Key pricing semantics:
 ## Deployment
 
 The repository ships a `Dockerfile` (multi-stage `node:22-alpine`) and a `docker-compose.yml` that runs
-Postgres, Redis and two app services: `migrate` (one-shot Drizzle migrations) and `app` (the unified
-process that runs the collector sweep loop and — when `BUYER_ENABLED=true` — the purchase worker).
+Postgres, Redis and three app services: `migrate` (one-shot Drizzle migrations), `app` (the unified
+process that runs the collector sweep loop and — when `BUYER_ENABLED=true` — the purchase worker), and
+`maintenance` (a daily inactive-listing retention process).
 
 ```bash
 git clone git@github.com:enott2912-beep/nft-gift-sniper.git

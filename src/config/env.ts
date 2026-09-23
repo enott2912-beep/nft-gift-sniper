@@ -34,12 +34,12 @@ const EnvSchema = z
     MAX_STARS_PER_DAY: z.coerce.number().int().positive().optional(),
     MAX_PURCHASES_PER_HOUR: z.coerce.number().int().positive().default(10),
 
-    POLL_INTERVAL_MS: z.coerce.number().int().positive().default(1500),
+    POLL_INTERVAL_MS: z.coerce.number().int().positive().default(10000),
     DEDUP_TTL_SECONDS: z.coerce.number().int().positive().default(7200),
     MAX_FLOOR_AGE_MS: z.coerce.number().int().positive().default(7200000),
     MIN_FLOOR_SAMPLE_SIZE: z.coerce.number().int().positive().default(3),
     RESALE_COMMISSION_PERMILLE: z.coerce.number().int().min(0).max(1000).optional(),
-    SWEEP_WATCHDOG_MAX_SILENCE_MS: z.coerce.number().int().positive().default(3600000),
+    SWEEP_WATCHDOG_MAX_SILENCE_MS: z.coerce.number().int().positive().default(7200000),
     WATCHDOG_FATAL_RESTART_DELAY_MS: z.coerce.number().int().nonnegative().default(300000),
   })
   .superRefine((data, ctx) => {

@@ -14,11 +14,30 @@ import { describeFatalError, isFatalRpcError, notifyFatalAndExit, startSweepWatc
 const logger = pino({ name: "app" });
 
 async function main(): Promise<void> {
+  if ((env.TELEGRAM_BOT_TOKEN && !env.TELEGRAM_CHAT_ID) || (!env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID)) {
+    logger.warn("Telegram notifications are partially configured; fatal alerts are disabled");
+  }
+
   const client = createTelegramClient();
-  await client.connect();
+  try {
+    await client.connect();
+  } catch (error) {
+    if (isFatalRpcError(error)) {
+      await notifyFatalAndExit(`MTProto connection fatal: ${describeFatalError(error)}`);
+    }
+    throw error;
+  }
   logger.info("MTProto client connected");
 
-  const commissionRate = await createCollectorSession(client);
+  let commissionRate: number;
+  try {
+    commissionRate = await createCollectorSession(client);
+  } catch (error) {
+    if (isFatalRpcError(error)) {
+      await notifyFatalAndExit(`MTProto initialization fatal: ${describeFatalError(error)}`);
+    }
+    throw error;
+  }
 
   const watchdogTimer = startSweepWatchdog();
 

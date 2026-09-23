@@ -82,6 +82,20 @@ services:
       migrate:
         condition: service_completed_successfully
 
+  maintenance:
+    build: .
+    command: ["node", "dist/scripts/maintenance.js"]
+    env_file: .env
+    environment:
+      DATABASE_URL: postgres://sniper:${POSTGRES_PASSWORD}@postgres:5432/nft_sniper
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+
 volumes:
   pgdata:
   redisdata:
