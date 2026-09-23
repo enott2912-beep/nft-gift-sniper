@@ -11,7 +11,7 @@ async function runRetention(): Promise<void> {
   const result = await db.execute(sql`
     DELETE FROM listings
     WHERE status = 'inactive'
-      AND updated_at < ${cutoff}
+      AND updated_at < ${cutoff.toISOString()}::timestamptz
   `);
 
   logger.info(
