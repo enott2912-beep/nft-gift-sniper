@@ -134,7 +134,7 @@ cp .env.example .env
 | `POLL_INTERVAL_MS` | ⬜ | Sweep sleep between cycles (default `10000`) |
 | `DEDUP_TTL_SECONDS` | ⬜ | Dedup key TTL (default `3600`) |
 | `MAX_FLOOR_AGE_MS` | ⬜ | Floor recency guard (default `7200000`) |
-| `SWEEP_WATCHDOG_MAX_SILENCE_MS` | ⬜ | Maximum time without a completed full sweep (default `7200000`) |
+| `SWEEP_WATCHDOG_MAX_SILENCE_MS` | ⬜ | Maximum time without a completed gift sweep (default `1800000`) |
 | `RESALE_COMMISSION_PERMILLE` | ⬜ | Seller-share permille, fetched live if unset |
 
 > ⚠️ `BUYER_ENABLED` is parsed with a strict boolean parser — `"false"` is always `false`.

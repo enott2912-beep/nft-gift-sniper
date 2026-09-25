@@ -69,6 +69,7 @@ async function collectOnce(client: TelegramClient, commissionRate: number): Prom
   for (const giftId of giftIds) {
     const giftStartedAt = Date.now();
     await collectGiftListings(client, giftId, commissionRate);
+    markSweepCompleted();
     await redis.set(SWEEP_CURSOR_KEY, giftId);
     logger.info({ giftId, durationMs: Date.now() - giftStartedAt }, "Gift sweep duration");
     const jitter = Math.floor(Math.random() * 400);
