@@ -87,7 +87,7 @@ async function collectOnce(client: TelegramClient, commissionRate: number): Prom
 }
 const pageLimit = 100;
 
-function rotateGiftIds(giftIds: string[], lastCompletedGiftId: string | null): string[] {
+export function rotateGiftIds(giftIds: string[], lastCompletedGiftId: string | null): string[] {
   if (!lastCompletedGiftId) return giftIds;
   const index = giftIds.indexOf(lastCompletedGiftId);
   if (index === -1) {
@@ -192,7 +192,7 @@ function toJsonSafe(value: unknown): unknown {
   );
 }
 
-function normalizeListing(giftId: string, gift: unknown, seenAt: Date): NewListing | null {
+export function normalizeListing(giftId: string, gift: unknown, seenAt: Date): NewListing | null {
   const raw = asRecord(gift);
   if (!raw) {
     return null;

@@ -21,6 +21,9 @@
     "worker:collector:prod": "node dist/collector/listing-collector-cli.js",
     "worker:buyer": "tsx src/app.ts",
     "strategy:backtest": "tsx src/strategy/backtest.ts",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
     "test:enqueue": "tsx src/scripts/test-enqueue.ts",
     "notify:test": "tsx src/scripts/test-notification.ts"
   },
@@ -39,8 +42,10 @@
   "devDependencies": {
     "@types/node": "^22.20.1",
     "@types/node-telegram-bot-api": "^0.64.7",
+    "@vitest/coverage-v8": "^5.0.2",
     "drizzle-kit": "^0.24.0",
     "tsx": "^4.16.5",
-    "typescript": "^5.5.4"
+    "typescript": "^5.5.4",
+    "vitest": "^5.0.2"
   }
 }

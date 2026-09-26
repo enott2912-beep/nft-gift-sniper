@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { z } from "zod";
 
-function booleanFromEnv(value: unknown): boolean {
+export function booleanFromEnv(value: unknown): boolean {
   if (typeof value === "boolean") return value;
   if (typeof value === "string") {
     const normalized = value.trim().toLowerCase();
@@ -11,7 +11,7 @@ function booleanFromEnv(value: unknown): boolean {
   return Boolean(value);
 }
 
-const EnvSchema = z
+export const EnvSchema = z
   .object({
     NODE_ENV: z.enum(["development", "production", "test"]).optional().default("production"),
     DATABASE_URL: z.string().url(),

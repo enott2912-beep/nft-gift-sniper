@@ -4,6 +4,10 @@ import { fetchResaleStarGifts } from "./client.js";
 const FLOOR_RECHECK_CACHE_TTL_MS = 5 * 60 * 1000;
 const floorRecheckCache = new Map<string, number>();
 
+export function _clearFloorRecheckCache(): void {
+  floorRecheckCache.clear();
+}
+
 export function toNumber(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value)) return value;
   if (typeof value === "bigint") return Number(value);

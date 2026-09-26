@@ -9,6 +9,10 @@ const DEFAULT_COMMISSION_PERMILLE = 800;
 
 let cachedCommissionPermille: number | null = null;
 
+export function _resetCachedCommissionPermille(): void {
+  cachedCommissionPermille = null;
+}
+
 export async function getResaleCommissionPermille(
   client: TelegramClient,
 ): Promise<number> {
