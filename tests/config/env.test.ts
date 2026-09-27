@@ -123,4 +123,42 @@ describe("Config: EnvSchema", () => {
       expect(parsedTrue.data.BUYER_ENABLED).toBe(true);
     }
   });
+
+  it("should default monitoring vars and accept explicit overrides", () => {
+    const parsedDefaults = EnvSchema.safeParse(baseValidEnv);
+    expect(parsedDefaults.success).toBe(true);
+    if (parsedDefaults.success) {
+      expect(parsedDefaults.data.METRICS_ENABLED).toBe(true);
+      expect(parsedDefaults.data.METRICS_PORT).toBe(9464);
+      expect(parsedDefaults.data.PROMETHEUS_PORT).toBe(9090);
+      expect(parsedDefaults.data.GRAFANA_PORT).toBe(3000);
+      expect(parsedDefaults.data.GRAFANA_ADMIN_USER).toBe("admin");
+    }
+
+    const parsedOverride = EnvSchema.safeParse({
+      ...baseValidEnv,
+      METRICS_ENABLED: "false",
+      METRICS_PORT: "9465",
+      PROMETHEUS_PORT: "9091",
+      GRAFANA_PORT: "3001",
+      GRAFANA_ADMIN_USER: "ops",
+      GRAFANA_ADMIN_PASSWORD: "strong-password-here",
+    });
+    expect(parsedOverride.success).toBe(true);
+    if (parsedOverride.success) {
+      expect(parsedOverride.data.METRICS_ENABLED).toBe(false);
+      expect(parsedOverride.data.METRICS_PORT).toBe(9465);
+      expect(parsedOverride.data.PROMETHEUS_PORT).toBe(9091);
+      expect(parsedOverride.data.GRAFANA_PORT).toBe(3001);
+      expect(parsedOverride.data.GRAFANA_ADMIN_USER).toBe("ops");
+    }
+  });
+
+  it("should reject out-of-range monitoring ports", () => {
+    const parsed = EnvSchema.safeParse({
+      ...baseValidEnv,
+      PROMETHEUS_PORT: "99999",
+    });
+    expect(parsed.success).toBe(false);
+  });
 });

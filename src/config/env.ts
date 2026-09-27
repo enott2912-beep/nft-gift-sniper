@@ -44,6 +44,11 @@ export const EnvSchema = z
 
     METRICS_ENABLED: z.preprocess(booleanFromEnv, z.boolean()).default(true),
     METRICS_PORT: z.coerce.number().int().positive().default(9464),
+
+    PROMETHEUS_PORT: z.coerce.number().int().min(1).max(65535).default(9090),
+    GRAFANA_PORT: z.coerce.number().int().min(1).max(65535).default(3000),
+    GRAFANA_ADMIN_USER: z.string().min(1).default("admin"),
+    GRAFANA_ADMIN_PASSWORD: z.string().min(1).default("change-me-strong-grafana-password"),
   })
   .superRefine((data, ctx) => {
     const isProd = data.NODE_ENV === "production";
@@ -89,3 +94,13 @@ if (!parsed.success) {
 }
 
 export const env = parsed.data;
+
+if (
+  parsed.data.GRAFANA_ADMIN_PASSWORD === "change-me-strong-grafana-password" ||
+  parsed.data.GRAFANA_ADMIN_PASSWORD === "admin"
+) {
+  console.warn(
+    "WARNING: GRAFANA_ADMIN_PASSWORD uses a placeholder value. " +
+      "Do not expose Grafana publicly until a strong password is set.",
+  );
+}

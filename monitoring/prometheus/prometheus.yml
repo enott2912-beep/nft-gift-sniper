@@ -8,6 +8,8 @@ scrape_configs:
     scrape_interval: 5s
     scrape_timeout: 4s
     metrics_path: '/metrics'
+    # NOTE: the target port must match METRICS_PORT in .env (default 9464).
+    # This file is static (no compose interpolation); update it manually if METRICS_PORT changes.
     static_configs:
       - targets: ['app:9464']
         labels:

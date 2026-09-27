@@ -93,7 +93,21 @@ function ensure(): void {
     SWEEP_WATCHDOG_MAX_SILENCE_MS: "1800000",
     WATCHDOG_FATAL_RESTART_DELAY_MS: "300000",
     RESALE_COMMISSION_PERMILLE: "800",
+    METRICS_ENABLED: "true",
+    METRICS_PORT: "9464",
+    PROMETHEUS_PORT: "9090",
+    GRAFANA_PORT: "3000",
+    GRAFANA_ADMIN_USER: "admin",
   };
+
+  // GRAFANA_ADMIN_PASSWORD is intentionally NOT auto-generated here:
+  // the operator manages it manually (see AGENTS.md Monitoring section).
+  // Only a documented placeholder default is applied when the key is missing.
+  if (!map.has("GRAFANA_ADMIN_PASSWORD")) {
+    map.set("GRAFANA_ADMIN_PASSWORD", "change-me-strong-grafana-password");
+    changed = true;
+    console.log("Set default GRAFANA_ADMIN_PASSWORD=<placeholder> (change it before public exposure)");
+  }
 
   for (const [k, v] of Object.entries(defaults)) {
     if (!map.has(k)) {
@@ -136,6 +150,12 @@ function ensure(): void {
     "SWEEP_WATCHDOG_MAX_SILENCE_MS",
     "WATCHDOG_FATAL_RESTART_DELAY_MS",
     "RESALE_COMMISSION_PERMILLE",
+    "METRICS_ENABLED",
+    "METRICS_PORT",
+    "PROMETHEUS_PORT",
+    "GRAFANA_PORT",
+    "GRAFANA_ADMIN_USER",
+    "GRAFANA_ADMIN_PASSWORD",
   ];
 
   lines.push("# Telegram MTProto account");
@@ -160,6 +180,11 @@ function ensure(): void {
   lines.push("");
   lines.push("# Collector");
   for (const k of ["POLL_INTERVAL_MS", "DEDUP_TTL_SECONDS", "MAX_FLOOR_AGE_MS", "SWEEP_WATCHDOG_MAX_SILENCE_MS", "WATCHDOG_FATAL_RESTART_DELAY_MS", "RESALE_COMMISSION_PERMILLE"]) {
+    if (map.has(k)) lines.push(`${k}=${map.get(k)}`);
+  }
+  lines.push("");
+  lines.push("# Prometheus & Grafana Monitoring");
+  for (const k of ["METRICS_ENABLED", "METRICS_PORT", "PROMETHEUS_PORT", "GRAFANA_PORT", "GRAFANA_ADMIN_USER", "GRAFANA_ADMIN_PASSWORD"]) {
     if (map.has(k)) lines.push(`${k}=${map.get(k)}`);
   }
 
