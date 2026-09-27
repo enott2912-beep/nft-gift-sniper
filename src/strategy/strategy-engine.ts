@@ -11,6 +11,12 @@ import {
   evaluatePriceStrategy,
   type StrategyDecision,
 } from "./price-strategy.js";
+import {
+  evaluationsTotal,
+  decisionsTotal,
+  staleFloorRejections,
+  candidateDiscountPercent,
+} from "../metrics/index.js";
 
 const logger = pino({ name: "strategy-engine" });
 
@@ -20,14 +26,19 @@ export async function evaluateListing(
   client?: TelegramClient,
   options?: { persist?: boolean },
 ): Promise<StrategyDecision | null> {
+  evaluationsTotal.inc();
   const matchingRules = await findMatchingRules(listing);
-  if (matchingRules.length === 0) return null;
+  if (matchingRules.length === 0) {
+    decisionsTotal.inc({ action: "skip", reason: "no_matching_rules" });
+    return null;
+  }
 
   const floorResult = await getFloorPrice(
     { giftId: listing.giftId, excludeSlug: listing.slug },
     commissionRate,
   );
   if (floorResult.floorPrice === null || floorResult.netFloorPrice === null) {
+    decisionsTotal.inc({ action: "skip", reason: "no_floor_price" });
     logger.warn({ slug: listing.slug }, "No floor price available");
     return null;
   }
@@ -57,6 +68,8 @@ export async function evaluateListing(
   }
 
   if (bestDecision?.action !== "BUY") {
+    const primaryReason = bestDecision?.skipReasons[0] ?? "rejected";
+    decisionsTotal.inc({ action: "skip", reason: primaryReason });
     return bestDecision;
   }
 
@@ -72,11 +85,14 @@ export async function evaluateListing(
         floorResult.floorPrice,
       );
     } catch (error) {
+      staleFloorRejections.inc({ reason: "recheck_error" });
       logger.warn({ slug: listing.slug, err: error }, "Floor re-check failed with an error, skipping decision");
       return null;
     }
     floorCheckedAt = new Date().toISOString();
     if (!recheck.ok) {
+      const staleReason = recheck.reason ?? "lot_gone";
+      staleFloorRejections.inc({ reason: staleReason });
       logger.warn(
         { slug: listing.slug, floorSlug: floorResult.floorListingSlug, reason: recheck.reason },
         "Floor re-check failed, treating floor as stale and skipping decision",
@@ -84,6 +100,9 @@ export async function evaluateListing(
       return null;
     }
   }
+
+  candidateDiscountPercent.observe(bestDecision.analysis.discountFromFloorPercent);
+  decisionsTotal.inc({ action: "buy", reason: "profitable" });
 
   if (options?.persist !== false) {
     await recordWouldBuy(listing, bestDecision, {

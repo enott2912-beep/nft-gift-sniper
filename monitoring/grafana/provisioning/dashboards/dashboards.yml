@@ -1,0 +1,14 @@
+apiVersion: 1
+
+providers:
+  - name: 'nft-gift-sniper'
+    orgId: 1
+    folder: 'Sniper'
+    folderUid: 'sniper-folder'
+    type: file
+    disableDeletion: true
+    editable: true
+    updateIntervalSeconds: 30
+    allowUiUpdates: true
+    options:
+      path: /var/lib/grafana/dashboards

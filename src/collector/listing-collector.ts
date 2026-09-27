@@ -17,6 +17,15 @@ import {
   markSweepCompleted,
   notifyFatalAndExit,
 } from "../watchdog.js";
+import {
+  catalogGiftsMonitored,
+  sweepsTotal,
+  sweepDuration,
+  fullSweepDuration,
+  listingsScannedTotal,
+  listingsClaimedTotal,
+  activeListingsGauge,
+} from "../metrics/index.js";
 
 const logger = pino({ name: "listing-collector" });
 const SWEEP_CURSOR_KEY = "collector:last-completed-gift-id";
@@ -64,17 +73,23 @@ async function getLimitedGiftIds(client: TelegramClient): Promise<string[]> {
 async function collectOnce(client: TelegramClient, commissionRate: number): Promise<void> {
   const startedAt = Date.now();
   const giftIds = rotateGiftIds(await getLimitedGiftIds(client), await redis.get(SWEEP_CURSOR_KEY));
+  catalogGiftsMonitored.set(giftIds.length);
   logger.info({ totalGiftTypes: giftIds.length }, "Starting marketplace sweep across all active limited gift types");
 
   for (const giftId of giftIds) {
     const giftStartedAt = Date.now();
     await collectGiftListings(client, giftId, commissionRate);
+    sweepDuration.observe({ gift_id: giftId }, (Date.now() - giftStartedAt) / 1000);
     markSweepCompleted();
     await redis.set(SWEEP_CURSOR_KEY, giftId);
     logger.info({ giftId, durationMs: Date.now() - giftStartedAt }, "Gift sweep duration");
     const jitter = Math.floor(Math.random() * 400);
     await new Promise((resolve) => setTimeout(resolve, 800 + jitter));
   }
+
+  const durationSec = (Date.now() - startedAt) / 1000;
+  fullSweepDuration.observe(durationSec);
+  sweepsTotal.inc({ status: "completed" });
 
   logger.info(
     {
@@ -278,11 +293,13 @@ async function collectGiftListings(client: TelegramClient, giftId: string, commi
           continue;
         }
 
+        listingsScannedTotal.inc({ gift_id: giftId });
         seenSlugs.add(listing.slug);
         const isNewForPrice = await claimListing(listing.slug, listing.resalePriceStars);
         await upsertListing(listing);
 
         if (isNewForPrice) {
+          listingsClaimedTotal.inc({ gift_id: giftId });
           logger.info(
             {
               slug: listing.slug,
@@ -303,6 +320,7 @@ async function collectGiftListings(client: TelegramClient, giftId: string, commi
     } while (offset.length > 0);
 
     paginationCompleted = true;
+    activeListingsGauge.set({ gift_id: giftId }, seenSlugs.size);
     logger.info(
       {
         giftId,
@@ -402,6 +420,7 @@ export async function runCollectorLoop(
       await collectOnce(client, commissionRate);
       markSweepCompleted();
     } catch (error) {
+      sweepsTotal.inc({ status: "failed" });
       if (isFatalRpcError(error)) {
         await notifyFatalAndExit(`Fatal RPC error in collector: ${describeFatalError(error)}`);
       }

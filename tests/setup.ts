@@ -33,6 +33,8 @@ vi.mock("ioredis", () => {
       get: vi.fn().mockResolvedValue(null),
       set: vi.fn().mockResolvedValue("OK"),
       del: vi.fn().mockResolvedValue(1),
+      exists: vi.fn().mockResolvedValue(0),
+      ping: vi.fn().mockResolvedValue("PONG"),
       quit: vi.fn().mockResolvedValue("OK"),
       multi: vi.fn(() => ({
         incrby: vi.fn().mockReturnThis(),

@@ -41,6 +41,9 @@ export const EnvSchema = z
     RESALE_COMMISSION_PERMILLE: z.coerce.number().int().min(0).max(1000).optional(),
     SWEEP_WATCHDOG_MAX_SILENCE_MS: z.coerce.number().int().positive().default(1800000),
     WATCHDOG_FATAL_RESTART_DELAY_MS: z.coerce.number().int().nonnegative().default(300000),
+
+    METRICS_ENABLED: z.preprocess(booleanFromEnv, z.boolean()).default(true),
+    METRICS_PORT: z.coerce.number().int().positive().default(9464),
   })
   .superRefine((data, ctx) => {
     const isProd = data.NODE_ENV === "production";

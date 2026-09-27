@@ -2,6 +2,7 @@ import pino from "pino";
 import { env } from "./config/env.js";
 import { redis } from "./redis/client.js";
 import { sendNotification } from "./notifications/telegram.js";
+import { mtprotoRpcErrorsTotal } from "./metrics/index.js";
 
 const logger = pino({ name: "watchdog" });
 
@@ -27,6 +28,11 @@ export class FatalRpcError extends Error {
 let lastSweepCompletedAt = Date.now();
 let exiting = false;
 let activeWatchdogTimer: NodeJS.Timeout | null = null;
+
+export function getWatchdogSilenceSeconds(): number {
+  return Math.max(0, Math.floor((Date.now() - lastSweepCompletedAt) / 1000));
+}
+
 
 function errorTexts(error: unknown, seen = new Set<unknown>()): string[] {
   if (typeof error !== "object" || error === null) {
@@ -82,6 +88,7 @@ export async function notifyFatalAndExit(reason: string): Promise<never> {
   stopSweepWatchdog();
 
   const isTerminal = isTerminalAuthError(reason);
+  mtprotoRpcErrorsTotal.inc({ pattern: isTerminal ? "TERMINAL_AUTH" : "FATAL_RPC", fatal: "true" });
   logger.fatal(
     { reason, isTerminal },
     isTerminal

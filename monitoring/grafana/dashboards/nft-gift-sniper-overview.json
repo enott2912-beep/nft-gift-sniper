@@ -1,0 +1,576 @@
+{
+  "annotations": {
+    "list": []
+  },
+  "editable": true,
+  "fiscalYearStartMonth": 0,
+  "graphTooltip": 1,
+  "id": null,
+  "links": [],
+  "panels": [
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+      "id": 100,
+      "title": "App Status & Sweep Watchdog",
+      "type": "row"
+    },
+    {
+      "id": 1,
+      "title": "Watchdog Silence Time",
+      "type": "gauge",
+      "gridPos": { "h": 6, "w": 6, "x": 0, "y": 1 },
+      "targets": [
+        {
+          "expr": "sniper_sweep_watchdog_silence_seconds",
+          "legendFormat": "Silence (s)",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "max": 1800,
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 600 },
+              { "color": "orange", "value": 1200 },
+              { "color": "red", "value": 1500 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 2,
+      "title": "App Uptime",
+      "type": "stat",
+      "gridPos": { "h": 3, "w": 6, "x": 6, "y": 1 },
+      "targets": [
+        {
+          "expr": "process_uptime_seconds{job=\"nft-gift-sniper-app\"}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "steps": [{ "color": "green", "value": null }]
+          }
+        }
+      }
+    },
+    {
+      "id": 3,
+      "title": "Sweep Rate (Sweeps / min)",
+      "type": "stat",
+      "gridPos": { "h": 3, "w": 6, "x": 6, "y": 4 },
+      "targets": [
+        {
+          "expr": "sum(rate(sniper_sweeps_total{status=\"completed\"}[1m])) * 60",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "opsm",
+          "decimals": 1,
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "steps": [
+              { "color": "red", "value": null },
+              { "color": "green", "value": 1 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 4,
+      "title": "Sweep Duration Distribution (p50 & p95)",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 12, "x": 12, "y": 1 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(sniper_sweep_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "p95 Duration",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.50, sum(rate(sniper_sweep_duration_seconds_bucket[5m])) by (le))",
+          "legendFormat": "p50 Duration",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "custom": {
+            "drawStyle": "line",
+            "lineInterpolation": "smooth",
+            "fillOpacity": 15
+          }
+        }
+      }
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 7 },
+      "id": 200,
+      "title": "Marketplace Activity",
+      "type": "row"
+    },
+    {
+      "id": 5,
+      "title": "Listings Scanned / sec",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 10, "x": 0, "y": 8 },
+      "targets": [
+        {
+          "expr": "sum(rate(sniper_listings_scanned_total[1m])) by (gift_id)",
+          "legendFormat": "Gift {{gift_id}}",
+          "refId": "A"
+        },
+        {
+          "expr": "sum(rate(sniper_listings_scanned_total[1m]))",
+          "legendFormat": "Total Scanned / sec",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "cps",
+          "custom": { "drawStyle": "line", "fillOpacity": 10 }
+        }
+      }
+    },
+    {
+      "id": 6,
+      "title": "Active Listings by Gift ID",
+      "type": "bargauge",
+      "gridPos": { "h": 7, "w": 8, "x": 10, "y": 8 },
+      "targets": [
+        {
+          "expr": "sniper_active_listings",
+          "legendFormat": "{{gift_id}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": { "mode": "palette-classic" }
+        }
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "gradient"
+      }
+    },
+    {
+      "id": 7,
+      "title": "New Listings Claimed (Dedup)",
+      "type": "stat",
+      "gridPos": { "h": 7, "w": 6, "x": 18, "y": 8 },
+      "targets": [
+        {
+          "expr": "sum(increase(sniper_listings_claimed_total[1h]))",
+          "legendFormat": "New Listings (last 1h)",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "color": { "mode": "thresholds" },
+          "thresholds": {
+            "steps": [{ "color": "blue", "value": null }]
+          }
+        }
+      }
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 15 },
+      "id": 300,
+      "title": "Strategy & Decisions",
+      "type": "row"
+    },
+    {
+      "id": 8,
+      "title": "Evaluations / sec",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 8, "x": 0, "y": 16 },
+      "targets": [
+        {
+          "expr": "rate(sniper_evaluations_total[1m])",
+          "legendFormat": "Evaluations/sec",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "cps" }
+      }
+    },
+    {
+      "id": 9,
+      "title": "BUY vs SKIP Decisions",
+      "type": "timeseries",
+      "gridPos": { "h": 7, "w": 8, "x": 8, "y": 16 },
+      "targets": [
+        {
+          "expr": "sum(rate(sniper_decisions_total{action=\"buy\"}[5m]))",
+          "legendFormat": "BUY Candidates",
+          "refId": "A"
+        },
+        {
+          "expr": "sum(rate(sniper_decisions_total{action=\"skip\"}[5m]))",
+          "legendFormat": "SKIP Candidates",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "cps",
+          "custom": { "stacking": { "mode": "normal" } }
+        }
+      }
+    },
+    {
+      "id": 10,
+      "title": "Stale Floor Rejections & Skip Breakdown",
+      "type": "piechart",
+      "gridPos": { "h": 7, "w": 8, "x": 16, "y": 16 },
+      "targets": [
+        {
+          "expr": "sum by (reason) (increase(sniper_decisions_total{action=\"skip\"}[1h]))",
+          "legendFormat": "Skip: {{reason}}",
+          "refId": "A"
+        },
+        {
+          "expr": "sum by (reason) (increase(sniper_stale_floor_rejections_total[1h]))",
+          "legendFormat": "Floor Stale Guard: {{reason}}",
+          "refId": "B"
+        }
+      ]
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 23 },
+      "id": 400,
+      "title": "Stars Spending & Purchases",
+      "type": "row"
+    },
+    {
+      "id": 11,
+      "title": "Daily Spend vs Limit (UTC)",
+      "type": "bargauge",
+      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 24 },
+      "targets": [
+        {
+          "expr": "sniper_stars_spent_day",
+          "legendFormat": "Spent Today",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "thresholds": {
+            "mode": "percentage",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 70 },
+              { "color": "red", "value": 95 }
+            ]
+          }
+        }
+      },
+      "options": {
+        "orientation": "horizontal",
+        "displayMode": "lcd"
+      }
+    },
+    {
+      "id": 12,
+      "title": "Hourly Purchases vs Limit",
+      "type": "bargauge",
+      "gridPos": { "h": 6, "w": 8, "x": 8, "y": 24 },
+      "targets": [
+        {
+          "expr": "sniper_risk_purchases_hour_current",
+          "legendFormat": "Purchases This Hour",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "max": 10,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 7 },
+              { "color": "red", "value": 10 }
+            ]
+          }
+        }
+      },
+      "options": { "orientation": "horizontal" }
+    },
+    {
+      "id": 13,
+      "title": "Buyer Execution Latency Breakdown",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 24 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.95, sum(rate(sniper_buyer_duration_seconds_bucket[15m])) by (phase, le))",
+          "legendFormat": "{{phase}} p95",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "s" }
+      }
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 30 },
+      "id": 500,
+      "title": "Risk Manager & BullMQ Queue",
+      "type": "row"
+    },
+    {
+      "id": 14,
+      "title": "BullMQ Purchase Queue Depth",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 31 },
+      "targets": [
+        {
+          "expr": "sniper_bullmq_jobs{state=\"waiting\"}",
+          "legendFormat": "Waiting Jobs",
+          "refId": "A"
+        },
+        {
+          "expr": "sniper_bullmq_jobs{state=\"active\"}",
+          "legendFormat": "Active Job",
+          "refId": "B"
+        },
+        {
+          "expr": "sniper_bullmq_jobs{state=\"failed\"}",
+          "legendFormat": "Failed Jobs",
+          "refId": "C"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "short" }
+      }
+    },
+    {
+      "id": 15,
+      "title": "Purchase Mutex Lock State",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 6, "x": 8, "y": 31 },
+      "targets": [
+        {
+          "expr": "sniper_risk_lock_held",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": { "0": { "text": "IDLE (Unlocked)", "color": "green" }, "1": { "text": "LOCKED (Buying)", "color": "yellow" } } }
+          ]
+        }
+      }
+    },
+    {
+      "id": 16,
+      "title": "Risk Manager Rejections (1h)",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 10, "x": 14, "y": 31 },
+      "targets": [
+        {
+          "expr": "sum by (check) (increase(sniper_risk_rejections_total[1h]))",
+          "legendFormat": "{{check}}",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "short" }
+      }
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 37 },
+      "id": 600,
+      "title": "Telegram MTProto Health",
+      "type": "row"
+    },
+    {
+      "id": 17,
+      "title": "MTProto Connection Status",
+      "type": "stat",
+      "gridPos": { "h": 6, "w": 6, "x": 0, "y": 38 },
+      "targets": [
+        {
+          "expr": "sniper_mtproto_connection_status",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "mappings": [
+            { "type": "value", "options": { "1": { "text": "CONNECTED", "color": "green" }, "0": { "text": "DISCONNECTED", "color": "red" } } }
+          ]
+        }
+      }
+    },
+    {
+      "id": 18,
+      "title": "MTProto RPC Errors / min",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 10, "x": 6, "y": 38 },
+      "targets": [
+        {
+          "expr": "sum by (pattern, fatal) (rate(sniper_mtproto_rpc_errors_total[5m])) * 60",
+          "legendFormat": "{{pattern}} (fatal={{fatal}})",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "opsm" }
+      }
+    },
+    {
+      "id": 19,
+      "title": "FLOOD_WAIT Current Cooldown",
+      "type": "gauge",
+      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 38 },
+      "targets": [
+        {
+          "expr": "sniper_mtproto_flood_wait_current_seconds",
+          "legendFormat": "Active Cooldown (s)",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "min": 0,
+          "max": 60,
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 5 },
+              { "color": "red", "value": 20 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "collapsed": false,
+      "gridPos": { "h": 1, "w": 24, "x": 0, "y": 44 },
+      "id": 700,
+      "title": "Database & Redis Health",
+      "type": "row"
+    },
+    {
+      "id": 20,
+      "title": "Postgres Pool Connections",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 8, "x": 0, "y": 45 },
+      "targets": [
+        {
+          "expr": "sniper_db_pool_connections{state=\"active\"}",
+          "legendFormat": "Active",
+          "refId": "A"
+        },
+        {
+          "expr": "sniper_db_pool_connections{state=\"idle\"}",
+          "legendFormat": "Idle",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "max": 10,
+          "unit": "short",
+          "custom": { "stacking": { "mode": "normal" } }
+        }
+      }
+    },
+    {
+      "id": 21,
+      "title": "Redis Round-Trip Ping Latency",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 8, "x": 8, "y": 45 },
+      "targets": [
+        {
+          "expr": "sniper_redis_ping_latency_seconds",
+          "legendFormat": "Ping Latency",
+          "refId": "A"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              { "color": "green", "value": null },
+              { "color": "yellow", "value": 0.005 },
+              { "color": "red", "value": 0.02 }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": 22,
+      "title": "Candidate Discount Distribution (%)",
+      "type": "timeseries",
+      "gridPos": { "h": 6, "w": 8, "x": 16, "y": 45 },
+      "targets": [
+        {
+          "expr": "histogram_quantile(0.90, sum(rate(sniper_candidate_discount_percent_bucket[15m])) by (le))",
+          "legendFormat": "p90 Discount %",
+          "refId": "A"
+        },
+        {
+          "expr": "histogram_quantile(0.50, sum(rate(sniper_candidate_discount_percent_bucket[15m])) by (le))",
+          "legendFormat": "p50 Discount %",
+          "refId": "B"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "percent" }
+      }
+    }
+  ],
+  "refresh": "5s",
+  "schemaVersion": 39,
+  "tags": ["nft-sniper", "telegram-stars", "bullmq"],
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  },
+  "timepicker": {
+    "refresh_intervals": ["5s", "10s", "30s", "1m"]
+  },
+  "timezone": "browser",
+  "title": "NFT Gift Sniper — Operational Overview",
+  "uid": "nft-gift-sniper-overview",
+  "version": 1
+}

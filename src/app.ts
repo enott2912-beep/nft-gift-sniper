@@ -10,10 +10,25 @@ import {
   runCollectorLoop,
 } from "./collector/listing-collector.js";
 import { describeFatalError, isFatalRpcError, notifyFatalAndExit, startSweepWatchdog, stopSweepWatchdog } from "./watchdog.js";
+import {
+  startMetricsServer,
+  stopMetricsServer,
+  mtprotoConnectionStatus,
+} from "./metrics/index.js";
+import { startMetricsPoller, stopMetricsPoller } from "./metrics/poller.js";
 
 const logger = pino({ name: "app" });
 
 async function main(): Promise<void> {
+  if (env.METRICS_ENABLED) {
+    try {
+      await startMetricsServer(env.METRICS_PORT);
+      startMetricsPoller();
+    } catch (error) {
+      logger.error({ err: error }, "Failed to start Prometheus metrics server");
+    }
+  }
+
   if ((env.TELEGRAM_BOT_TOKEN && !env.TELEGRAM_CHAT_ID) || (!env.TELEGRAM_BOT_TOKEN && env.TELEGRAM_CHAT_ID)) {
     logger.warn("Telegram notifications are partially configured; fatal alerts are disabled");
   }
@@ -21,7 +36,9 @@ async function main(): Promise<void> {
   const client = createTelegramClient();
   try {
     await client.connect();
+    mtprotoConnectionStatus.set(1);
   } catch (error) {
+    mtprotoConnectionStatus.set(0);
     if (isFatalRpcError(error)) {
       await notifyFatalAndExit(`MTProto connection fatal: ${describeFatalError(error)}`);
     }
@@ -72,11 +89,14 @@ async function main(): Promise<void> {
 
   const shutdown = async () => {
     logger.info("Stopping app");
+    stopMetricsPoller();
+    await stopMetricsServer();
     stopSweepWatchdog();
     if (watchdogTimer) clearInterval(watchdogTimer);
     try {
       if (worker) await worker.close();
     } catch {}
+    mtprotoConnectionStatus.set(0);
     await client.disconnect();
     await closeQueue();
     await closeRedis();
