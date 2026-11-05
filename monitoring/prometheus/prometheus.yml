@@ -11,7 +11,7 @@ scrape_configs:
     # NOTE: the target port must match METRICS_PORT in .env (default 9464).
     # This file is static (no compose interpolation); update it manually if METRICS_PORT changes.
     static_configs:
-      - targets: ['app:9464']
+      - targets: ['109.107.181.111:9464']
         labels:
           app: 'nft-gift-sniper'
           env: 'production'
