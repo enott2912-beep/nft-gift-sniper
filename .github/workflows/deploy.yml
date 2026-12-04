@@ -2,14 +2,13 @@ name: CI/CD Pipeline
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
   pull_request:
-    branches: [ main ]
+    branches: [main]
   workflow_dispatch:
 
-concurrency:
-  group: deploy-production
-  cancel-in-progress: false
+permissions:
+  contents: read
 
 jobs:
   validate:
@@ -23,7 +22,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: "npm"
+          cache: npm
 
       - name: Install dependencies
         run: npm ci
@@ -40,114 +39,45 @@ jobs:
   deploy:
     name: Deploy to Remote Server
     needs: validate
-    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
     runs-on: ubuntu-latest
     steps:
-      - name: Detect SSH authentication method
-        id: auth_check
+      - name: Deploy over SSH
+        uses: appleboy/ssh-action@v1.2.0
         env:
-          SSH_KEY: ${{ secrets.SSH_KEY }}
-        run: |
-          if [ -n "$SSH_KEY" ]; then
-            echo "auth_mode=key" >> "$GITHUB_OUTPUT"
-          else
-            echo "auth_mode=password" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Deploy over SSH (Password Auth)
-        if: steps.auth_check.outputs.auth_mode == 'password'
-        uses: appleboy/ssh-action@v1.2.0
-        with:
-          host: ${{ secrets.SSH_HOST }}
-          username: ${{ secrets.SSH_USER }}
-          password: ${{ secrets.SSH_PASSWORD }}
-          port: ${{ secrets.SSH_PORT || 22 }}
-          script: |
-            set -euo pipefail
-
-            DEPLOY_DIR="${{ secrets.DEPLOY_PATH || '' }}"
-            if [ -z "$DEPLOY_DIR" ]; then
-              DEPLOY_DIR="$HOME/nft-gift-sniper"
-            else
-              eval DEPLOY_DIR="$DEPLOY_DIR"
-            fi
-
-            echo "==> Navigating to project directory: $DEPLOY_DIR"
-            cd "$DEPLOY_DIR"
-
-            if [ ! -f .env ]; then
-              echo "ERROR: .env file not found in $DEPLOY_DIR! Deployment aborted."
-              exit 1
-            fi
-
-            echo "==> Fetching latest changes from origin/main..."
-            git fetch origin main
-            git reset --hard origin/main
-
-            echo "==> Building Docker images..."
-            docker compose build
-
-            echo "==> Running database migrations..."
-            docker compose run --rm migrate
-
-            echo "==> Recreating services..."
-            docker compose up -d
-
-            echo "==> Cleaning up unused Docker images..."
-            docker image prune -f
-
-            echo "==> Verifying container status..."
-            sleep 5
-            docker compose ps
-
-            echo "==> Recent app logs:"
-            docker compose logs --tail=30 app
-
-      - name: Deploy over SSH (SSH Key Auth)
-        if: steps.auth_check.outputs.auth_mode == 'key'
-        uses: appleboy/ssh-action@v1.2.0
+          DEPLOY_PATH: ${{ secrets.DEPLOY_PATH }}
+          DEPLOY_SHA: ${{ github.sha }}
         with:
           host: ${{ secrets.SSH_HOST }}
           username: ${{ secrets.SSH_USER }}
           key: ${{ secrets.SSH_KEY }}
+          password: ${{ secrets.SSH_KEY == '' && secrets.SSH_PASSWORD || '' }}
           port: ${{ secrets.SSH_PORT || 22 }}
+          envs: DEPLOY_PATH,DEPLOY_SHA
           script: |
-            set -euo pipefail
+            set -eu
 
-            DEPLOY_DIR="${{ secrets.DEPLOY_PATH || '' }}"
-            if [ -z "$DEPLOY_DIR" ]; then
-              DEPLOY_DIR="$HOME/nft-gift-sniper"
-            else
-              eval DEPLOY_DIR="$DEPLOY_DIR"
-            fi
-
-            echo "==> Navigating to project directory: $DEPLOY_DIR"
-            cd "$DEPLOY_DIR"
-
+            cd -- "${DEPLOY_PATH:-$HOME/nft-gift-sniper}"
             if [ ! -f .env ]; then
-              echo "ERROR: .env file not found in $DEPLOY_DIR! Deployment aborted."
+              echo "Deployment requires a server-side .env file." >&2
+              exit 1
+            fi
+            if [ "$(git branch --show-current)" != main ] || [ -n "$(git status --porcelain --untracked-files=no)" ]; then
+              echo "Deployment requires a clean checkout of main." >&2
               exit 1
             fi
 
-            echo "==> Fetching latest changes from origin/main..."
             git fetch origin main
-            git reset --hard origin/main
+            git merge --ff-only "$DEPLOY_SHA"
+            if [ "$(git rev-parse HEAD)" != "$DEPLOY_SHA" ]; then
+              echo "The server checkout is ahead of the validated commit." >&2
+              exit 1
+            fi
 
-            echo "==> Building Docker images..."
             docker compose build
-
-            echo "==> Running database migrations..."
             docker compose run --rm migrate
-
-            echo "==> Recreating services..."
             docker compose up -d
-
-            echo "==> Cleaning up unused Docker images..."
-            docker image prune -f
-
-            echo "==> Verifying container status..."
-            sleep 5
             docker compose ps
-
-            echo "==> Recent app logs:"
-            docker compose logs --tail=30 app
