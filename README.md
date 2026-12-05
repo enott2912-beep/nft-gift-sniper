@@ -1,4 +1,4 @@
-# 🎁 NFT Gift Sniper
+<h1 align="center">🎁 NFT Gift Sniper</h1>
 
 A TypeScript project for monitoring the official secondary market for collectible Telegram Gifts priced in Stars. It scans resale listings, evaluates them against configurable pricing rules, and records the decisions with the market data that informed them.
 
